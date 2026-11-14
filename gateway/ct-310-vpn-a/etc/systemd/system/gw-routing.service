@@ -1,0 +1,13 @@
+[Unit]
+Description=Policy routing from vpn-a to vpn-b over the transit link
+After=network-online.target
+Wants=network-online.target
+Before=tailscaled.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/gw-routing
+
+[Install]
+WantedBy=multi-user.target

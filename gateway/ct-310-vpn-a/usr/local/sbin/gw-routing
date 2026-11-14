@@ -1,0 +1,19 @@
+#!/bin/sh
+# CT 310 vpn-a: send client and local traffic to CT 311 over the transit link.
+# Tailscale's own rules (5210 to 5270) are evaluated first, so its marked transport
+# keeps using the main table and the local network.
+set -e
+
+TABLE=100
+
+# Fallback first: with no usable transit route, traffic is dropped instead of using main.
+ip route replace blackhole default metric 1000 table $TABLE
+
+for spec in "to 192.168.1.0/24 lookup main priority 5280" \
+            "to 10.99.0.0/30 lookup main priority 5281" \
+            "lookup $TABLE priority 5300"; do
+    ip rule del $spec 2>/dev/null || true
+    ip rule add $spec
+done
+
+ip route replace default via 10.99.0.2 dev eth1 table $TABLE
