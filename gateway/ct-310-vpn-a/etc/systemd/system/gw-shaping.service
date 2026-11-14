@@ -1,0 +1,12 @@
+[Unit]
+Description=CAKE per-client fairness on vpn-a
+After=tailscaled.service gw-routing.service
+BindsTo=tailscaled.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/gw-shaping
+
+[Install]
+WantedBy=tailscaled.service
