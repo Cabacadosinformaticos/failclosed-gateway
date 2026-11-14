@@ -1,6 +1,6 @@
 # Esboço da arquitetura
 
-TC, 2026-11-13
+TC, 2026-11-13 (CR comentou a 2026-11-14)
 
 ## Uma VM ou dois contentores
 
@@ -13,7 +13,7 @@ Dois contentores LXC ganham porque:
 - Duas zonas de confiança. A recebe os clientes, B só fala com a Mullvad e corre o DNS.
 - Dois kill switches, um por contentor. Se um falhar, o outro ainda segura.
 - Nada de encaminhamento não documentado dentro de um nó que é ao mesmo tempo exit node e cliente de exit node.
-- Um contentor consome menos que uma VM. Contra: partilha o kernel do host.
+- Um contentor consome menos que uma VM. Contra: partilha o kernel do host. CR acha que o risco é aceitável se forem contentores sem privilégios.
 
 VM por nó fica como alternativa se os contentores derem problemas com o `/dev/net/tun`.
 

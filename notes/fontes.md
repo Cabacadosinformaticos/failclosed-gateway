@@ -1,6 +1,6 @@
 # Fontes
 
-CR, 2026-11-11
+CR, 2026-11-11 (atualizado a 2026-11-14)
 
 Lista de leitura para o relatório inicial. Ordem: primeiro o que decide o desenho, depois o resto. Os links da Tailscale têm dois formatos (`/kb/...` e `/docs/...`), guardei o que abriu.
 
@@ -29,6 +29,24 @@ Lista de leitura para o relatório inicial. Ordem: primeiro o que decide o desen
 - Quad9, https://docs.quad9.net/ : endereços, DoH, o que filtram.
 - Teste do browser, https://adblock.turtlecute.org e https://github.com/Turtlecute33/adblocktest : a lista dos domínios testados.
 - Tranco, https://tranco-list.eu/ (Le Pochat et al., NDSS 2019) : amostra de sites populares para falsos positivos.
+
+## Firewall e encaminhamento
+
+- Wiki do nftables, https://wiki.nftables.org/ : cadeias, sets, `meta mark`.
+- WireGuard em namespace, https://www.wireguard.com/netns/ : alternativa ao kill switch por firewall.
+- Donenfeld (2017), https://www.wireguard.com/papers/wireguard.pdf
+- CAKE, https://arxiv.org/abs/1804.07617 (Høiland-Jørgensen et al., 2018) : partilha justa de débito.
+- Proxmox, https://pve.proxmox.com/wiki/Linux_Container : opções dos contentores.
+
+## Artigos e normas
+
+- Perta et al. (2015), https://petsymposium.org/popets/2015/popets-2015-0006.php : IPv6 e DNS.
+- Xue et al. (2023), https://www.usenix.org/conference/usenixsecurity23/presentation/xue : TunnelCrack.
+- Dimova et al. (2021), https://arxiv.org/abs/2102.09301 : CNAME cloaking.
+- RFC 8484, https://www.rfc-editor.org/rfc/rfc8484 : DoH.
+- Shostack (2014), Threat modeling: designing for security, Wiley : STRIDE.
+- RGPD, https://eur-lex.europa.eu/eli/reg/2016/679/oj : artigos 5.º e 25.º.
+- CVE-2024-3661 (TunnelVision) : opção 121 do DHCP.
 
 ## TODO
 
