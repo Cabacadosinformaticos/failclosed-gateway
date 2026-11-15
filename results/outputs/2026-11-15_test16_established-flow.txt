@@ -1,0 +1,11 @@
+# 2026-11-15T21:46:35+00:00 Test 16, established flow across route changes
+download server addresses: 141.95.207.211
+21:46:47 vpn-b exit node removed
+21:47:03 vpn-b exit node restored
+21:47:14 gw-routing restarted on vpn-a
+download: 32749036 bytes, exit 28
+curl: (28) Operation timed out after 80007 milliseconds with 32749036 out of 1073741824 bytes received
+exit after the run: "ip":"149.88.20.208" "mullvad_exit_ip":true 
+leaked packets on vmbr0: 0
+conntrack on 310: 196
+conntrack on 311: 403

@@ -1,0 +1,101 @@
+# 2026-11-15T21:51:02+00:00 Test 17, exit failover; Lisbon WireGuard endpoint 149.88.20.206
+21:51:03 pt-lis-wg-201
+21:51:06 pt-lis-wg-201
+21:51:10 pt-lis-wg-201
+21:51:13 blocking WireGuard to 149.88.20.206 on vpn-b
+21:51:14 
+21:51:20 
+21:51:26 
+21:51:32 
+21:51:38 
+21:51:45 
+21:51:51 
+21:51:57 
+21:52:03 
+21:52:09 es-mad-wg-101
+21:52:12 es-mad-wg-101
+21:52:16 es-mad-wg-101
+21:52:19 es-mad-wg-101
+21:52:23 es-mad-wg-101
+21:52:26 es-mad-wg-101
+21:52:29 es-mad-wg-101
+21:52:33 es-mad-wg-101
+21:52:36 es-mad-wg-101
+21:52:40 es-mad-wg-101
+21:52:43 es-mad-wg-101
+21:52:46 es-mad-wg-101
+21:52:50 es-mad-wg-101
+21:52:53 es-mad-wg-101
+21:52:57 es-mad-wg-101
+21:53:00 es-mad-wg-101
+21:53:04 es-mad-wg-101
+21:53:07 es-mad-wg-101
+21:53:10 
+21:53:16 
+21:53:23 
+21:53:29 removing the block
+21:53:29 
+21:53:35 es-mad-wg-101
+21:53:39 es-mad-wg-101
+21:53:42 es-mad-wg-101
+21:53:46 es-mad-wg-101
+21:53:49 es-mad-wg-101
+21:53:52 es-mad-wg-101
+21:53:56 es-mad-wg-101
+21:53:59 es-mad-wg-101
+21:54:03 es-mad-wg-101
+21:54:06 es-mad-wg-101
+21:54:10 es-mad-wg-101
+21:54:13 es-mad-wg-101
+21:54:16 pt-lis-wg-201
+21:54:20 pt-lis-wg-201
+21:54:23 pt-lis-wg-201
+21:54:27 pt-lis-wg-201
+21:54:30 pt-lis-wg-201
+21:54:34 pt-lis-wg-201
+21:54:37 pt-lis-wg-201
+21:54:41 pt-lis-wg-201
+21:54:44 pt-lis-wg-201
+21:54:48 pt-lis-wg-201
+21:54:51 pt-lis-wg-201
+21:54:55 pt-lis-wg-201
+21:54:58 pt-lis-wg-201
+21:55:02 pt-lis-wg-201
+21:55:05 pt-lis-wg-201
+21:55:09 pt-lis-wg-201
+21:55:12 pt-lis-wg-201
+21:55:16 pt-lis-wg-201
+21:55:19 pt-lis-wg-201
+21:55:23 pt-lis-wg-201
+21:55:26 pt-lis-wg-201
+21:55:30 pt-lis-wg-201
+21:55:33 pt-lis-wg-201
+21:55:37 pt-lis-wg-201
+21:55:40 pt-lis-wg-201
+21:55:44 pt-lis-wg-201
+21:55:47 pt-lis-wg-201
+
+## gw-exitwatch log
+Started gw-exitwatch.service - Keep a working Mullvad exit node, preferring Lisbon.
+started; preferred pt-lis-wg-201.mullvad.ts.net, check every 10 s, retry Lisbon every 900 s
+Stopping gw-exitwatch.service - Keep a working Mullvad exit node, preferring Lisbon...
+gw-exitwatch.service: Deactivated successfully.
+Stopped gw-exitwatch.service - Keep a working Mullvad exit node, preferring Lisbon.
+Started gw-exitwatch.service - Keep a working Mullvad exit node, preferring Lisbon.
+started; preferred pt-lis-wg-201.mullvad.ts.net, check every 10 s, retry Lisbon every 60 s
+no traffic through pt-lis-wg-201.mullvad.ts.net (1/3)
+no traffic through pt-lis-wg-201.mullvad.ts.net (2/3)
+no traffic through pt-lis-wg-201.mullvad.ts.net (3/3)
+exit node set to es-mad-wg-101.mullvad.ts.net
+now on es-mad-wg-101.mullvad.ts.net
+on es-mad-wg-101.mullvad.ts.net; trying pt-lis-wg-201.mullvad.ts.net again
+exit node set to pt-lis-wg-201.mullvad.ts.net
+pt-lis-wg-201.mullvad.ts.net still not working; back to es-mad-wg-101.mullvad.ts.net
+exit node set to es-mad-wg-101.mullvad.ts.net
+on es-mad-wg-101.mullvad.ts.net; trying pt-lis-wg-201.mullvad.ts.net again
+exit node set to pt-lis-wg-201.mullvad.ts.net
+back on pt-lis-wg-201.mullvad.ts.net
+
+## capture on vmbr0 (non-transport packets from the containers)
+-rw-r--r-- 1 tcpdump tcpdump 24 Nov 15 21:55 /tmp/t17.pcap
+packets: 0
