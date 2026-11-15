@@ -1,0 +1,60 @@
+# Test 11, latency through the gateway from laptop (ping 1.1.1.1 via exit node vpn-a)
+## without CAKE (2026-11-15T04:02:29+00:00)
+idle:          Lost = 0 Minimum = 38ms, Maximum = 39ms, Average = 38ms 
+download load: Lost = 1 Minimum = 38ms, Maximum = 67ms, Average = 47ms 
+upload load:   Lost = 0 Minimum = 38ms, Maximum = 39ms, Average = 38ms 
+## with CAKE (down 550mbit dual-dsthost, up 95mbit dual-srchost, nat) (2026-11-15T04:03:41+00:00)
+idle:          Lost = 0 Minimum = 38ms, Maximum = 39ms, Average = 38ms 
+download load: Lost = 0 Minimum = 38ms, Maximum = 41ms, Average = 38ms 
+curl: (28) Operation timed out after 30000 milliseconds with 923350508 out of 1073741824 bytes received
+upload load:   Lost = 0 Minimum = 37ms, Maximum = 39ms, Average = 38ms 
+
+tc -s qdisc on vpn-a after the run:
+qdisc cake 8002: root refcnt 2 bandwidth 550Mbit diffserv3 dual-dsthost nat nowash no-ack-filter split-gso rtt 100ms raw overhead 0 
+ Sent 1290512379 bytes 1058465 pkt (dropped 6880, overlimits 1095665 requeues 0) 
+ backlog 0b 0p requeues 0
+ memory used: 13212398b of 12800Kb
+ capacity estimate: 550Mbit
+ min/max network layer size:           30 /    1280
+ min/max overhead-adjusted size:       30 /    1280
+ average network hdr offset:            0
+
+                   Bulk  Best Effort        Voice
+  thresh      34375Kbit      550Mbit   137500Kbit
+  target            5ms          5ms          5ms
+qdisc cake 8001: root refcnt 25 bandwidth 95Mbit diffserv3 dual-srchost nat nowash no-ack-filter split-gso rtt 100ms raw overhead 0 
+ Sent 232561621 bytes 1012545 pkt (dropped 8, overlimits 288160 requeues 0) 
+ backlog 0b 0p requeues 0
+ memory used: 886921b of 4750000b
+ capacity estimate: 95Mbit
+ min/max network layer size:           42 /    1294
+
+Throughput with CAKE, no concurrent ping:
+with CAKE, download proof.ovh.net: 914552300 bytes in 20.000676 s = 45726069 B/s  (366 Mbit/s)
+with CAKE, download fsn1-speed.hetzner.com: 357760766 bytes in 19.999010 s = 17888923 B/s  (143 Mbit/s)
+with CAKE, download proof.ovh.net: 280835564 bytes in 19.999116 s = 14042398 B/s  (112 Mbit/s)
+with CAKE, download fsn1-speed.hetzner.com: 316456702 bytes in 20.001162 s = 15821915 B/s  (127 Mbit/s)
+
+Interleaved comparison, proof.ovh.net, 15 s per run, 2026-11-15T04:07:41+00:00:
+run 1: CAKE (550mbit, memlimit 32mb) 420 Mbit/s | default fq_codel 593 Mbit/s
+run 2: CAKE (550mbit, memlimit 32mb) 383 Mbit/s | default fq_codel 1163 Mbit/s
+run 3: CAKE (550mbit, memlimit 32mb) 386 Mbit/s | default fq_codel 656 Mbit/s
+
+Interleaved comparison, CAKE unlimited, proof.ovh.net, 15 s per run, 2026-11-15T04:09:18+00:00:
+run 1: CAKE unlimited 397 Mbit/s | default fq_codel 1144 Mbit/s
+run 2: CAKE unlimited 259 Mbit/s | default fq_codel 323 Mbit/s
+run 3: CAKE unlimited 199 Mbit/s | default fq_codel 1158 Mbit/s
+## with CAKE unlimited (fairness only) (2026-11-15T04:10:38+00:00)
+idle:          Lost = 0 Minimum = 38ms, Maximum = 39ms, Average = 38ms 
+download load: Lost = 1 Minimum = 38ms, Maximum = 52ms, Average = 41ms 
+curl: (28) Operation timed out after 30009 milliseconds with 590394860 out of 1073741824 bytes received
+upload load:   Lost = 0 Minimum = 38ms, Maximum = 43ms, Average = 38ms 
+
+Interleaved comparison, CAKE unlimited no-split-gso on tailscale0 only, 2026-11-15T04:11:50+00:00:
+run 1: CAKE no-split-gso 634 Mbit/s | default fq_codel 1287 Mbit/s
+run 2: CAKE no-split-gso 1256 Mbit/s | default fq_codel 1254 Mbit/s
+run 3: CAKE no-split-gso 1069 Mbit/s | default fq_codel 851 Mbit/s
+## final: CAKE unlimited, nat, no-split-gso on both directions (2026-11-15T04:13:04+00:00)
+idle:          Lost = 0 Minimum = 38ms, Maximum = 39ms, Average = 38ms 
+download load: Lost = 0 Minimum = 38ms, Maximum = 78ms, Average = 47ms 
+upload load:   Lost = 0 Minimum = 38ms, Maximum = 52ms, Average = 39ms 

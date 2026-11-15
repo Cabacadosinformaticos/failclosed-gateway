@@ -1,0 +1,23 @@
+# 2026-11-15T03:59:21+00:00 Test 15 (MTU) and throughput from laptop through the gateway
+mtu 1280
+mtu 1500
+
+download https://speed.cloudflare.com/__down?bytes=100000000: 1 bytes in 0.171226 s = 5 B/s  (0 Mbit/s)
+download https://fsn1-speed.hetzner.com/1GB.bin: 887717630 bytes in 24.999020 s = 35510097 B/s  (284 Mbit/s)
+curl: (28) Operation timed out after 25000 milliseconds with 887717630 out of 1073741824 bytes received
+download https://proof.ovh.net/files/1Gb.dat: 1073741824 bytes in 19.711299 s = 54473417 B/s  (436 Mbit/s)
+upload speed.cloudflare.com: 50000000 bytes in 5.102170 s = 9799751 B/s  (78 Mbit/s)
+
+Baseline on the Proxmox host, same moment, without the gateway:
+host direct (no VPN) https://proof.ovh.net/files/1Gb.dat: 1073741824 bytes in 8.748278 s = 122737506 B/s  (982 Mbit/s)
+host direct (no VPN) https://fsn1-speed.hetzner.com/1GB.bin: 1073741824 bytes in 17.350252 s = 61886237 B/s  (495 Mbit/s)
+host direct (no VPN) upload speed.cloudflare.com: 50000000 bytes in 1.656788 s = 30178876 B/s  (241 Mbit/s)
+
+After enabling rx-udp-gro-forwarding on eth0 and eth1 of both containers (Tailscale's recommendation):
+gateway after GRO, download proof.ovh.net 1Gb: 1073741824 bytes in 13.389551 s = 80192519 B/s  (642 Mbit/s)
+gateway after GRO, upload speed.cloudflare.com: 100000000 bytes in 7.121128 s = 14042719 B/s  (112 Mbit/s)
+
+SYN packets on vpn-a eth1 (MSS after clamping):
+> 172.66.0.218.443: Flags [S], cksum 0xa1a2 (correct), seq 953606314, win 64480, options [mss 1240
+> 172.217.171.35.80: Flags [S], cksum 0xc685 (correct), seq 2694425229, win 64480, options [mss 1240
+> 172.66.0.218.443: Flags [S], cksum 0x2b14 (correct), seq 1145261000, win 64480, options [mss 1240

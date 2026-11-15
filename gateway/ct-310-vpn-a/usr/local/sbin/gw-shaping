@@ -2,11 +2,16 @@
 # CT 310 vpn-a: fair sharing between clients with CAKE.
 # "nat" makes CAKE look up the client's original address in conntrack after the masquerade,
 # so dual-srchost and dual-dsthost share by client and then by flow.
-# The rates sit a little below the line so the queue forms here and not at the ISP.
+# "unlimited": a fixed rate cost throughput because the gateway's capacity varies a lot with the
+# Mullvad path (about 300 to 1 250 Mbit/s on 2026-11-15). CAKE then shares whenever a queue
+# forms at vpn-a.
+# "no-split-gso": Tailscale hands large GSO segments to tailscale0; splitting them in CAKE cut
+# throughput by 35 to 60 % in interleaved runs. Without splitting, throughput matched fq_codel.
+# Measurements: results/outputs/2026-11-15_test11_latency-under-load.txt
 set -e
 
 # tailscaled creates tailscale0; wait for it after a restart.
 for i in $(seq 1 30); do ip link show tailscale0 >/dev/null 2>&1 && break; sleep 1; done
 
-tc qdisc replace dev eth1 root cake bandwidth 95mbit nat dual-srchost memlimit 32mb
-tc qdisc replace dev tailscale0 root cake bandwidth 550mbit nat dual-dsthost memlimit 32mb
+tc qdisc replace dev eth1 root cake unlimited nat dual-srchost memlimit 32mb no-split-gso
+tc qdisc replace dev tailscale0 root cake unlimited nat dual-dsthost memlimit 32mb no-split-gso
