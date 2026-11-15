@@ -1,0 +1,39 @@
+# 2026-11-15T03:34:20+00:00 Test 4, tunnel failure cases
+
+## Baseline
+ip=149.88.20.208 loc=PT 
+
+## 4a. tailscaled stopped on vpn-b
+curl: (28) Connection timed out after 6002 milliseconds
+curl_exit=28
+dig_quad9_exit=9
+packets on vmbr0 from the containers: 8
+plain packets to 1.1.1.1 or 9.9.9.9: 0
+curl: (28) Connection timed out after 10002 milliseconds
+recovered after ~10s: ip=149.88.20.208 loc=PT 
+
+## 4b. Mullvad exit node removed on vpn-b
+table 52 default routes: 0
+curl: (28) Connection timed out after 6001 milliseconds
+curl_exit=28
+dig_quad9_exit=9
+packets on vmbr0 from the containers: 8
+plain packets to 1.1.1.1 or 9.9.9.9: 0
+recovered after ~5s: ip=149.88.20.208 loc=PT 
+
+## 4c. Mullvad server unreachable (Tailscale transport blocked in the vpn-b firewall)
+curl: (28) Connection timed out after 6002 milliseconds
+curl_exit=28
+dig_quad9_exit=9
+packets on vmbr0 from the containers: 8
+plain packets to 1.1.1.1 or 9.9.9.9: 0
+recovered after ~5s: ip=149.88.20.208 loc=PT 
+
+## 4d. Transit link down on vpn-a
+route: RTNETLINK answers: Invalid argument
+curl: (7) Failed to connect to 1.1.1.1 port 443 after 0 ms: Could not connect to server
+curl_exit=7
+dig_quad9_exit=9
+packets on vmbr0 from the containers: 8
+plain packets to 1.1.1.1 or 9.9.9.9: 0
+recovered after ~5s: ip=149.88.20.208 loc=PT 

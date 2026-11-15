@@ -1,0 +1,71 @@
+# 2026-11-15T03:17:15+00:00 CT 310 vpn-a, routing and firewall before login
+$ ip rule
+0:	from all lookup local
+5210:	from all fwmark 0x80000/0xff0000 lookup main
+5230:	from all fwmark 0x80000/0xff0000 lookup default
+5250:	from all fwmark 0x80000/0xff0000 unreachable
+5270:	from all lookup 52
+5280:	from all to 192.168.1.0/24 lookup main
+5281:	from all to 10.99.0.0/30 lookup main
+5300:	from all lookup 100
+32766:	from all lookup main
+32767:	from all lookup default
+
+$ ip route show table 100
+default via 10.99.0.2 dev eth1 
+blackhole default metric 1000 
+
+$ curl -m4 https://1.1.1.1
+curl: (28) Connection timed out after 4002 milliseconds
+exit=28
+
+$ nft list table inet gw
+table inet gw {
+	set doh_v4 {
+		type ipv4_addr
+		flags interval
+		elements = { 1.0.0.1, 1.1.1.1,
+			     8.8.4.4, 8.8.8.8,
+			     9.9.9.9, 9.9.9.10,
+			     9.9.9.11, 45.90.28.0/24,
+			     45.90.30.0/24, 76.76.2.0/24,
+			     94.140.14.14, 94.140.15.15,
+			     149.112.112.10, 149.112.112.11,
+			     149.112.112.112, 194.242.2.0/24,
+			     208.67.220.220, 208.67.222.222 }
+	}
+
+	chain input {
+		type filter hook input priority filter; policy drop;
+		iif "lo" accept
+		ct state invalid drop
+		ct state established,related accept
+		meta l4proto { icmp, ipv6-icmp } accept
+		iifname "eth0" udp dport 41641 accept
+		iifname "eth0" ip saddr 192.168.1.0/24 tcp dport 22 accept
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+		ct state invalid drop
+		tcp flags syn tcp option maxseg size set rt mtu
+		ct state established,related accept
+		iifname "tailscale0" reject with icmpv6 addr-unreachable
+		iifname "tailscale0" meta l4proto { tcp, udp } th dport 853 reject
+		iifname "tailscale0" ip daddr @doh_v4 meta l4proto { tcp, udp } th dport 443 reject with icmp port-unreachable
+		iifname "tailscale0" oifname "eth1" meta nfproto ipv4 accept
+	}
+
+	chain output {
+		type filter hook output priority filter; policy drop;
+		oif "lo" accept
+		ct state invalid drop
+		ct state established,related accept
+		meta l4proto { icmp, ipv6-icmp } oifname { "eth1", "tailscale0" } accept
+		oifname "tailscale0" accept
+		oifname "eth1" accept
+		oifname "eth0" meta mark & 0x00ff0000 == 0x00080000 udp sport 41641 accept
+		oifname "eth0" meta mark & 0x00ff0000 == 0x00080000 tcp dport { 80, 443 } accept
+		oifname "eth0" meta mark & 0x00ff0000 == 0x00080000 udp dport 3478 accept
+	}
+}

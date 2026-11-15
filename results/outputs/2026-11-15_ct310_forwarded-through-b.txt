@@ -1,0 +1,10 @@
+# 2026-11-15T03:22:37+00:00 Traffic from CT 310 vpn-a forwarded by CT 311 vpn-b through the Mullvad exit node
+$ ip route get 1.1.1.1
+1.1.1.1 via 10.99.0.2 dev eth1 table 100 src 10.99.0.1 uid 0 
+    cache 
+
+$ curl https://1.1.1.1/cdn-cgi/trace
+ip=149.88.20.208
+colo=LIS
+loc=PT
+

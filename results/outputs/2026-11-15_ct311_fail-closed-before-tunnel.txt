@@ -1,0 +1,56 @@
+# 2026-11-15T03:17:08+00:00 CT 311 vpn-b, before joining the tailnet (no tunnel)
+$ ip -br a
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+eth0@if41        UP             192.168.1.25/24 
+eth1@if42        UP             10.99.0.2/30 
+tailscale0       UNKNOWN        fe80::e836:916:b4e8:7ccc/64 
+
+$ ip route
+default via 192.168.1.1 dev eth0 proto kernel onlink 
+10.99.0.0/30 dev eth1 proto kernel scope link src 10.99.0.2 
+192.168.1.0/24 dev eth0 proto kernel scope link src 192.168.1.25 
+
+$ curl -m4 https://1.1.1.1
+curl: (28) Connection timed out after 4002 milliseconds
+exit=28
+
+$ dig @1.1.1.1 example.com
+;; global options: +cmd
+;; no servers could be reached
+
+$ nft list ruleset
+table inet gw {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		iif "lo" accept
+		ct state invalid drop
+		ct state established,related accept
+		meta l4proto { icmp, ipv6-icmp } accept
+		iifname "eth1" ip saddr 10.99.0.1 meta l4proto { tcp, udp } th dport 53 accept
+		iifname "tailscale0" meta l4proto { tcp, udp } th dport 53 accept
+		iifname "eth0" udp dport 41641 accept
+		iifname "eth0" ip saddr 192.168.1.0/24 tcp dport { 22, 3000 } accept
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+		ct state invalid drop
+		tcp flags syn tcp option maxseg size set rt mtu
+		ct state established,related accept
+		iifname "eth1" oifname "tailscale0" meta nfproto ipv4 accept
+		iifname "eth1" reject with icmpv6 admin-prohibited
+	}
+
+	chain output {
+		type filter hook output priority filter; policy drop;
+		oif "lo" accept
+		ct state invalid drop
+		ct state established,related accept
+		meta l4proto { icmp, ipv6-icmp } oifname { "eth1", "tailscale0" } accept
+		oifname "tailscale0" accept
+		oifname "eth1" ip daddr 10.99.0.1 accept
+		oifname "eth0" meta mark & 0x00ff0000 == 0x00080000 udp sport 41641 accept
+		oifname "eth0" meta mark & 0x00ff0000 == 0x00080000 tcp dport { 80, 443 } accept
+		oifname "eth0" meta mark & 0x00ff0000 == 0x00080000 udp dport 3478 accept
+	}
+}

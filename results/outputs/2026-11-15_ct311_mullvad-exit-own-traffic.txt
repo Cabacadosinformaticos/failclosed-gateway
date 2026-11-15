@@ -1,0 +1,14 @@
+# 2026-11-15T03:22:28+00:00 CT 311 vpn-b with Mullvad exit node pt-lis-wg-201, resolver 9.9.9.9 through the tunnel
+$ tailscale status --self --peers=false
+100.77.215.33  vpn-b  owner@  linux  -  
+
+$ ip route show table 52 | head -3
+default dev tailscale0 
+throw 10.99.0.0/30 
+100.64.1.71 dev tailscale0 
+
+$ curl https://am.i.mullvad.net/json
+{"ip":"149.88.20.208","country":"Portugal","city":"Lisbon","longitude":-9.142685,"latitude":38.736946,"mullvad_exit_ip":true,"mullvad_exit_ip_hostname":"pt-lis-wg-201","mullvad_server_type":"WireGuard","blacklisted":{"blacklisted":false,"results":[]},"organization":"DataPacket"}
+
+$ curl -4 https://ifconfig.me
+149.88.20.208
