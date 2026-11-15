@@ -1,0 +1,16 @@
+# 2026-11-15T03:56:24+00:00 Test 10, retention on vpn-b
+canary tag: si-canary-1794714984
+queried: si-canary-1794714984-a.example.com si-canary-1794714984-b.example.org si-canary-1794714984-c.example.net
+-- right after the queries
+files under / (excluding /proc /sys /dev /run): 0
+journal (volatile): 0
+-- after restarting AdGuard Home
+files under / (excluding /proc /sys /dev /run): 0
+journal (volatile): 0
+-- after rebooting the container
+files under / (excluding /proc /sys /dev /run): 0
+journal (volatile): 0
+-- raw volume /dev/pve/vm-311-disk-0, matches: 0
+journald storage: /var/log/journal
+querylog files: 0
+swap in container: swap: 0

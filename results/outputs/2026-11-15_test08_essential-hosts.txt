@@ -1,0 +1,3 @@
+# 2026-11-15T03:25:56+00:00 Test 8 (static part): 146 essential hostnames resolved against AdGuard Home on vpn-b
+BLOCKED dns.quad9.net
+blocked=1

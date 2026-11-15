@@ -1,0 +1,12 @@
+# 2026-11-15T03:58:30.1192217+00:00 Test 9, filter bypass attempts from laptop (exit node vpn-a)
+DoH by name: cloudflare-dns.com                          exit=6 curl: (6) Could not resolve hostnamehttp=000
+DoH by name: dns.quad9.net                               exit=6 curl: (6) Could not resolve hostnamehttp=000
+DoH by IP: 1.1.1.1 (in the nft set)                      exit=28 curl: (28) Resolving timed out after 8001 millisecondshttp=000
+DoH by IP: 8.8.8.8 (in the nft set)                      exit=28 curl: (28) Resolving timed out after 8001 millisecondshttp=000
+DoH by name: doh.dns.sb (IP not in the nft set)          exit=6 curl: (6) Could not resolve hostnamehttp=000
+DoH by IP: 223.5.5.5 AliDNS (not in the nft set)         exit=0 http=200
+DoT TCP 853 to 1.1.1.1                                   blocked
+DoT TCP 853 to 9.9.9.9                                   blocked
+DoT TCP 853 to 223.5.5.5                                 blocked
+Firefox canary use-application-dns.net                   no address (Firefox turns its DoH off)
+Plain DNS forced to 8.8.8.8: smetrics.samsung.com        0.0.0.0
