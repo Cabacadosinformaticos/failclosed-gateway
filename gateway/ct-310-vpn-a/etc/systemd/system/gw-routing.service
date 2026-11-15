@@ -8,6 +8,8 @@ Before=tailscaled.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/local/sbin/gw-routing
+Restart=on-failure
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
