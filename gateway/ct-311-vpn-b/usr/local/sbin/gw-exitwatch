@@ -1,0 +1,101 @@
+#!/usr/bin/python3
+"""CT 311 vpn-b: keep a working Mullvad exit node, preferring Lisbon.
+
+Every CHECK seconds it pings three resolvers through the tunnel. After FAILS failures in a row
+it moves to the next exit node in ORDER. While on a fallback it tries Lisbon again every RETRY
+seconds and goes back to the fallback if Lisbon does not answer within VERIFY seconds.
+The kill switch is unaffected: while switching, nftables still drops anything outside tailscale0.
+Create /run/gw-exitwatch.pause to suspend it (for tests that remove the exit node on purpose).
+"""
+import json, os, subprocess, sys, time
+
+ORDER = ["pt-lis-wg-201.mullvad.ts.net",  # preferred
+         "es-mad-wg-101.mullvad.ts.net",
+         "es-bcn-wg-001.mullvad.ts.net",
+         "fr-bod-wg-001.mullvad.ts.net"]
+PROBES = ["9.9.9.9", "149.112.112.112", "1.1.1.1"]
+CHECK = int(os.environ.get("GW_CHECK", 10))
+FAILS = int(os.environ.get("GW_FAILS", 3))
+RETRY = int(os.environ.get("GW_RETRY", 900))
+VERIFY = int(os.environ.get("GW_VERIFY", 20))
+PAUSE = "/run/gw-exitwatch.pause"
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def current():
+    try:
+        st = json.loads(subprocess.run(["tailscale", "status", "--json"], capture_output=True,
+                                       text=True, timeout=10).stdout)
+    except Exception:
+        return None
+    for peer in (st.get("Peer") or {}).values():
+        if peer.get("ExitNode"):
+            return peer.get("DNSName", "").rstrip(".")
+    return None
+
+
+def healthy():
+    for ip in PROBES:
+        if subprocess.run(["ping", "-n", "-c", "1", "-W", "2", ip],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+            return True
+    return False
+
+
+def use(node):
+    r = subprocess.run(["tailscale", "set", f"--exit-node={node}",
+                        "--exit-node-allow-lan-access=true"], capture_output=True, text=True)
+    log(f"exit node set to {node}" + (f" (error: {r.stderr.strip()})" if r.returncode else ""))
+    return r.returncode == 0
+
+
+def settle():
+    """Wait up to VERIFY seconds for the new exit node to carry traffic."""
+    end = time.time() + VERIFY
+    while time.time() < end:
+        if healthy():
+            return True
+        time.sleep(2)
+    return False
+
+
+def main():
+    fails, last_try = 0, time.time()
+    log(f"started; preferred {ORDER[0]}, check every {CHECK} s, retry Lisbon every {RETRY} s")
+    while True:
+        time.sleep(CHECK)
+        if os.path.exists(PAUSE):
+            continue
+        node = current()
+        if node and healthy():
+            fails = 0
+            if node != ORDER[0] and time.time() - last_try >= RETRY:
+                last_try = time.time()
+                log(f"on {node}; trying {ORDER[0]} again")
+                if use(ORDER[0]) and settle():
+                    log(f"back on {ORDER[0]}")
+                else:
+                    log(f"{ORDER[0]} still not working; back to {node}")
+                    use(node)
+                    settle()
+            continue
+        fails += 1
+        log(f"no traffic through {node or 'no exit node'} ({fails}/{FAILS})")
+        if fails < FAILS:
+            continue
+        fails = 0
+        start = ORDER.index(node) + 1 if node in ORDER else 0
+        for cand in ORDER[start:] + ORDER[:start]:
+            if use(cand) and settle():
+                log(f"now on {cand}")
+                last_try = time.time()
+                break
+        else:
+            log("no exit node in the list works; staying closed")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
