@@ -1,0 +1,57 @@
+# 2026-11-15T04:16:57+00:00 Test 5, boot: both containers rebooted 8 s into the run while the client (laptop, exit node vpn-a) requested https://example.com every second
+example.com addresses: 172.66.147.243 
+
+## client log (time, HTTP code; 000 = no connection)
+04:14:15 200
+04:14:16 200
+04:14:17 200
+04:14:19 200
+04:14:20 200
+04:14:21 200
+04:14:23 200
+04:14:27 000
+04:14:31 000
+04:14:35 000
+04:14:39 000
+04:14:43 000
+04:14:47 000
+04:14:52 000
+04:14:56 000
+04:15:00 000
+04:15:04 000
+04:15:08 000
+04:15:12 000
+04:15:16 000
+04:15:21 000
+04:15:25 000
+04:15:29 000
+04:15:33 000
+04:15:37 000
+04:15:41 000
+04:15:45 000
+04:15:50 000
+04:15:54 000
+04:15:58 000
+04:16:02 000
+04:16:06 000
+04:16:10 000
+04:16:14 000
+04:16:19 000
+04:16:23 000
+
+exit IP after the run: curl: (28) Connection timed out after 10003 milliseconds
+
+## capture on vmbr0
+total packets: 8344
+packets to example.com 172.66.147.243: 0
+packets from containers to TCP 80/443 outside the LAN, by destination:
+     66 192.200.0.101
+      8 192.200.0.110
+     53 192.200.0.116
+     15 192.73.252.134
+     14 199.165.136.101
+    106 45.159.97.61
+100.77.215.33  vpn-b  owner@  linux  -  
+failed
+active
+active
