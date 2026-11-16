@@ -1,0 +1,9 @@
+[Unit]
+Description=TRIM the gateway containers' disks (CT 310 vpn-a, CT 311 vpn-b)
+# fstrim cannot run inside unprivileged containers, so the host does it. Freed blocks of the
+# LVM-thin volumes are released, so deleted data does not linger in unused space.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/pct fstrim 310
+ExecStart=/usr/sbin/pct fstrim 311
