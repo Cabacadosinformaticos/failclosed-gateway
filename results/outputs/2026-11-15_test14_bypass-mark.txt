@@ -1,0 +1,6 @@
+Python 3.13.5
+# 2026-11-15T03:56:11+00:00 Test 14, bypass mark 0x80000 set by a process inside vpn-b
+marked TCP to port 22                            blocked (TimeoutError: timed out)
+marked TCP to port 8080                          blocked (TimeoutError: timed out)
+marked UDP DNS to 8.8.8.8                        blocked (PermissionError: [Errno 1] Operation not permitted)
+marked TCP to port 443 (allowed transport port)  CONNECTED
