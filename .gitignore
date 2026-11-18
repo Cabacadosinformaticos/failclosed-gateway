@@ -1,0 +1,9 @@
+# Local test artefacts
+*.pcap
+__pycache__/
+*.pyc
+
+# Real secrets never belong here
+AdGuardHome.yaml
+!AdGuardHome.yaml.example
+*.key
