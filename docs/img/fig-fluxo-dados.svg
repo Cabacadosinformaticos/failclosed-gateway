@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 720" width="1600" height="720" font-family="Arial, Helvetica, sans-serif" role="img" aria-label="Diagrama de fluxo de dados com as fronteiras de confiança do gateway">
+  <defs>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2F5D8A"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7A7A7A"/></marker>
+  </defs>
+  <rect width="1600" height="720" fill="#FFFFFF"/>
+
+  <!-- trust boundaries -->
+  <g fill="none" stroke="#B3261E" stroke-width="2" stroke-dasharray="10 7">
+    <rect x="24" y="210" width="232" height="140" rx="12"/>
+    <rect x="24" y="420" width="232" height="150" rx="12"/>
+    <rect x="300" y="24" width="880" height="672" rx="16"/>
+    <rect x="330" y="140" width="360" height="430" rx="12"/>
+    <rect x="790" y="140" width="360" height="530" rx="12"/>
+    <rect x="1220" y="24" width="356" height="500" rx="16"/>
+    <rect x="1220" y="560" width="356" height="136" rx="16"/>
+  </g>
+  <g font-size="17" font-style="italic" fill="#B3261E">
+    <text x="38" y="236">dispositivo cliente</text>
+    <text x="38" y="446">administração</text>
+    <text x="316" y="52">host Proxmox</text>
+    <text x="344" y="166">contentor A</text>
+    <text x="804" y="166">contentor B</text>
+    <text x="1234" y="52">terceiros</text>
+    <text x="1234" y="586">Internet</text>
+  </g>
+
+  <!-- external entities -->
+  <g fill="#FFFFFF" stroke="#1A1A1A" stroke-width="2.5">
+    <rect x="50" y="250" width="180" height="80"/>
+    <rect x="50" y="460" width="180" height="80"/>
+    <rect x="1250" y="70" width="300" height="80"/>
+    <rect x="1250" y="260" width="300" height="80"/>
+    <rect x="1250" y="430" width="160" height="70"/>
+    <rect x="1250" y="600" width="300" height="80"/>
+  </g>
+  <g font-size="22" font-weight="bold" fill="#1A1A1A" text-anchor="middle">
+    <text x="140" y="298">Cliente</text>
+    <text x="140" y="508">Administrador</text>
+    <text x="1400" y="104">Tailscale</text>
+    <text x="1400" y="294">Mullvad</text>
+    <text x="1330" y="473">Quad9</text>
+    <text x="1400" y="634">Sites</text>
+  </g>
+  <g font-size="17" fill="#6B6B6B" text-anchor="middle">
+    <text x="1400" y="130">coordenação e DERP</text>
+    <text x="1400" y="320">servidor de saída</text>
+    <text x="1400" y="660">e rastreadores</text>
+  </g>
+
+  <!-- processes -->
+  <g fill="#F5F6F8" stroke="#1A1A1A" stroke-width="2">
+    <rect x="380" y="260" width="280" height="80" rx="40"/>
+    <rect x="820" y="260" width="280" height="80" rx="40"/>
+    <rect x="820" y="430" width="280" height="80" rx="40"/>
+  </g>
+  <g font-size="22" font-weight="bold" fill="#1A1A1A" text-anchor="middle">
+    <text x="520" y="296">Encaminhamento A</text>
+    <text x="960" y="296">Encaminhamento B</text>
+    <text x="960" y="466">AdGuard Home</text>
+  </g>
+  <g font-size="17" fill="#6B6B6B" text-anchor="middle">
+    <text x="520" y="322">tailscaled · nftables · tc</text>
+    <text x="960" y="322">tailscaled · nftables · NAT</text>
+    <text x="960" y="492">filtro DNS, sem registos</text>
+  </g>
+
+  <!-- data stores -->
+  <g stroke="#1A1A1A" stroke-width="2">
+    <line x1="410" y1="186" x2="600" y2="186"/><line x1="410" y1="224" x2="600" y2="224"/>
+    <line x1="850" y1="186" x2="1040" y2="186"/><line x1="850" y1="224" x2="1040" y2="224"/>
+    <line x1="860" y1="590" x2="1060" y2="590"/><line x1="860" y1="628" x2="1060" y2="628"/>
+  </g>
+  <g font-size="18" fill="#1A1A1A" text-anchor="middle">
+    <text x="505" y="211">chave do nó A</text>
+    <text x="945" y="211">chave do nó B</text>
+    <text x="960" y="615">configuração e listas</text>
+  </g>
+  <g stroke="#7A7A7A" stroke-width="1.5">
+    <line x1="470" y1="224" x2="470" y2="260"/>
+    <line x1="910" y1="224" x2="910" y2="260"/>
+    <line x1="960" y1="510" x2="960" y2="590"/>
+  </g>
+
+  <!-- data flows -->
+  <g stroke="#2F5D8A" stroke-width="3.5" fill="none">
+    <path d="M230,300 L376,300" marker-end="url(#b)"/>
+    <path d="M660,300 L816,300" marker-end="url(#b)"/>
+    <path d="M580,340 L580,470 L816,470" marker-end="url(#b)"/>
+    <path d="M1010,430 L1010,344" marker-end="url(#b)"/>
+    <path d="M1100,300 L1246,300" marker-end="url(#b)"/>
+    <path d="M1330,340 L1330,426" marker-end="url(#b)"/>
+    <path d="M1520,340 L1520,596" marker-end="url(#b)"/>
+  </g>
+  <g font-size="17" fill="#2F5D8A" paint-order="stroke" stroke="#FFFFFF" stroke-width="7" stroke-linejoin="round">
+    <text x="303" y="288" text-anchor="middle">WireGuard</text>
+    <text x="738" y="288" text-anchor="middle">em claro</text>
+    <text x="698" y="458" text-anchor="middle">DNS :53</text>
+    <text x="1022" y="392">DoH</text>
+    <text x="1173" y="288" text-anchor="middle">WireGuard</text>
+    <text x="1342" y="392">DoH</text>
+    <text x="1508" y="470" text-anchor="end">IP Mullvad</text>
+  </g>
+
+  <!-- control / admin flows -->
+  <g stroke="#7A7A7A" stroke-width="2.5" stroke-dasharray="8 6" fill="none">
+    <path d="M635,265 L635,100 L1246,100" marker-end="url(#g)"/>
+    <path d="M1075,265 L1075,100"/>
+    <path d="M230,500 L440,500 L440,344" marker-end="url(#g)"/>
+    <path d="M440,500 L816,500" marker-end="url(#g)"/>
+  </g>
+  <g font-size="17" fill="#6B6B6B" paint-order="stroke" stroke="#FFFFFF" stroke-width="7" stroke-linejoin="round">
+    <text x="840" y="88" text-anchor="middle">controlo Tailscale</text>
+    <text x="620" y="526" text-anchor="middle">SSH e web</text>
+  </g>
+</svg>

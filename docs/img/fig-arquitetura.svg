@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 640" width="1600" height="640" font-family="Arial, Helvetica, sans-serif" role="img" aria-label="Caminho do tráfego de um cliente pelos contentores A e B até à Mullvad">
+  <defs>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2F5D8A"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7A7A7A"/></marker>
+  </defs>
+  <rect width="1600" height="640" fill="#FFFFFF"/>
+
+  <!-- host -->
+  <rect x="300" y="40" width="880" height="560" rx="16" fill="#F5F6F8" stroke="#9A9A9A" stroke-width="2"/>
+  <text x="324" y="80" font-size="22" font-weight="bold" fill="#1A1A1A">Servidor Proxmox VE</text>
+
+  <!-- container A -->
+  <rect x="340" y="110" width="320" height="320" rx="12" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="2.5"/>
+  <text x="362" y="150" font-size="24" font-weight="bold" fill="#1A1A1A">Contentor A</text>
+  <text x="362" y="178" font-size="19" fill="#6B6B6B">exit node da Tailscale</text>
+  <rect x="356" y="232" width="120" height="36" rx="18" fill="#E6ECF3" stroke="#2F5D8A" stroke-width="1.5"/>
+  <text x="416" y="256" font-size="18" text-anchor="middle" fill="#1A1A1A">tailscale0</text>
+  <rect x="524" y="232" width="120" height="36" rx="18" fill="#E6ECF3" stroke="#2F5D8A" stroke-width="1.5"/>
+  <text x="584" y="256" font-size="18" text-anchor="middle" fill="#1A1A1A">trânsito</text>
+  <line x1="476" y1="250" x2="520" y2="250" stroke="#2F5D8A" stroke-width="4" marker-end="url(#b)"/>
+  <text x="500" y="310" font-size="18" text-anchor="middle" fill="#1A1A1A">encaminhamento por política</text>
+  <text x="500" y="336" font-size="18" text-anchor="middle" fill="#1A1A1A">limites por cliente (CAKE, HTB)</text>
+  <rect x="440" y="378" width="120" height="36" rx="18" fill="#FFFFFF" stroke="#7A7A7A" stroke-width="1.5"/>
+  <text x="500" y="402" font-size="18" text-anchor="middle" fill="#1A1A1A">rede local</text>
+
+  <!-- container B -->
+  <rect x="820" y="110" width="320" height="320" rx="12" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="2.5"/>
+  <text x="842" y="150" font-size="24" font-weight="bold" fill="#1A1A1A">Contentor B</text>
+  <text x="842" y="178" font-size="19" fill="#6B6B6B">usa um exit node Mullvad</text>
+  <rect x="836" y="232" width="120" height="36" rx="18" fill="#E6ECF3" stroke="#2F5D8A" stroke-width="1.5"/>
+  <text x="896" y="256" font-size="18" text-anchor="middle" fill="#1A1A1A">trânsito</text>
+  <rect x="1004" y="232" width="120" height="36" rx="18" fill="#E6ECF3" stroke="#2F5D8A" stroke-width="1.5"/>
+  <text x="1064" y="256" font-size="18" text-anchor="middle" fill="#1A1A1A">tailscale0</text>
+  <line x1="956" y1="250" x2="1000" y2="250" stroke="#2F5D8A" stroke-width="4" marker-end="url(#b)"/>
+  <rect x="856" y="300" width="248" height="56" rx="8" fill="#F5F6F8" stroke="#1A1A1A" stroke-width="1.5"/>
+  <text x="980" y="324" font-size="19" font-weight="bold" text-anchor="middle" fill="#1A1A1A">AdGuard Home</text>
+  <text x="980" y="346" font-size="16" text-anchor="middle" fill="#6B6B6B">sem registos de consultas</text>
+  <line x1="896" y1="268" x2="896" y2="296" stroke="#2F5D8A" stroke-width="2.5" marker-end="url(#b)"/>
+  <line x1="1064" y1="300" x2="1064" y2="272" stroke="#2F5D8A" stroke-width="2.5" marker-end="url(#b)"/>
+  <rect x="920" y="378" width="120" height="36" rx="18" fill="#FFFFFF" stroke="#7A7A7A" stroke-width="1.5"/>
+  <text x="980" y="402" font-size="18" text-anchor="middle" fill="#1A1A1A">rede local</text>
+
+  <!-- client -->
+  <rect x="40" y="205" width="200" height="90" rx="10" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="2.5"/>
+  <text x="140" y="244" font-size="24" font-weight="bold" text-anchor="middle" fill="#1A1A1A">Cliente</text>
+  <text x="140" y="272" font-size="18" text-anchor="middle" fill="#6B6B6B">dispositivo Tailscale</text>
+  <line x1="240" y1="250" x2="352" y2="250" stroke="#2F5D8A" stroke-width="4" marker-end="url(#b)"/>
+  <text x="290" y="282" font-size="17" text-anchor="middle" fill="#2F5D8A">WireGuard</text>
+
+  <!-- transit -->
+  <line x1="644" y1="250" x2="832" y2="250" stroke="#2F5D8A" stroke-width="4" marker-end="url(#b)"/>
+  <text x="740" y="230" font-size="18" text-anchor="middle" fill="#2F5D8A">bridge /30</text>
+  <text x="740" y="282" font-size="17" text-anchor="middle" fill="#6B6B6B">sem porta física</text>
+
+  <!-- mullvad / internet -->
+  <rect x="1230" y="205" width="170" height="90" rx="10" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="2.5"/>
+  <text x="1315" y="244" font-size="24" font-weight="bold" text-anchor="middle" fill="#1A1A1A">Mullvad</text>
+  <text x="1315" y="272" font-size="18" text-anchor="middle" fill="#6B6B6B">servidor de saída</text>
+  <line x1="1124" y1="250" x2="1226" y2="250" stroke="#2F5D8A" stroke-width="4" marker-end="url(#b)"/>
+  <text x="1186" y="282" font-size="17" text-anchor="middle" fill="#2F5D8A">WireGuard</text>
+  <rect x="1440" y="205" width="140" height="90" rx="10" fill="#FFFFFF" stroke="#1A1A1A" stroke-width="2.5"/>
+  <text x="1510" y="244" font-size="24" font-weight="bold" text-anchor="middle" fill="#1A1A1A">Internet</text>
+  <text x="1510" y="272" font-size="18" text-anchor="middle" fill="#6B6B6B">vê a Mullvad</text>
+  <line x1="1400" y1="250" x2="1436" y2="250" stroke="#2F5D8A" stroke-width="4" marker-end="url(#b)"/>
+
+  <!-- LAN, kill switch -->
+  <rect x="340" y="510" width="800" height="50" rx="8" fill="#FFFFFF" stroke="#7A7A7A" stroke-width="2"/>
+  <text x="740" y="542" font-size="19" text-anchor="middle" fill="#1A1A1A">vmbr0 · rede local do servidor</text>
+  <line x1="525" y1="414" x2="525" y2="506" stroke="#7A7A7A" stroke-width="2.5" stroke-dasharray="8 6" marker-end="url(#g)"/>
+  <line x1="1005" y1="414" x2="1005" y2="506" stroke="#7A7A7A" stroke-width="2.5" stroke-dasharray="8 6" marker-end="url(#g)"/>
+  <line x1="475" y1="414" x2="475" y2="452" stroke="#B3261E" stroke-width="4"/>
+  <path d="M463,456 L487,480 M487,456 L463,480" stroke="#B3261E" stroke-width="4"/>
+  <line x1="955" y1="414" x2="955" y2="452" stroke="#B3261E" stroke-width="4"/>
+  <path d="M943,456 L967,480 M967,456 L943,480" stroke="#B3261E" stroke-width="4"/>
+  <rect x="1230" y="510" width="350" height="50" rx="8" fill="#FFFFFF" stroke="#7A7A7A" stroke-width="2"/>
+  <text x="1405" y="542" font-size="19" text-anchor="middle" fill="#1A1A1A">router · Internet</text>
+  <line x1="1140" y1="535" x2="1226" y2="535" stroke="#7A7A7A" stroke-width="2.5" stroke-dasharray="8 6" marker-end="url(#g)"/>
+
+  <!-- legend -->
+  <line x1="40" y1="440" x2="90" y2="440" stroke="#2F5D8A" stroke-width="4"/>
+  <text x="102" y="446" font-size="18" fill="#1A1A1A">tráfego dos clientes</text>
+  <line x1="40" y1="482" x2="90" y2="482" stroke="#7A7A7A" stroke-width="2.5" stroke-dasharray="8 6"/>
+  <text x="102" y="488" font-size="18" fill="#1A1A1A">transporte Tailscale</text>
+  <path d="M53,512 L77,536 M77,512 L53,536" stroke="#B3261E" stroke-width="4"/>
+  <text x="102" y="530" font-size="18" fill="#1A1A1A">descartado</text>
+</svg>
