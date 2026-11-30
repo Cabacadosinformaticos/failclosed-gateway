@@ -1,0 +1,81 @@
+# 2026-11-30T15:49:17+0000 Test 11, two clients: laptop 100.100.23.24, phone 100.89.63.67
+time      phase     laptop Mbit/s  phone Mbit/s
+>> phone download detected
+15:49:46  phone                0           112
+15:49:47  phone                0             0
+15:49:48  phone                0             0
+15:49:49  phone                0             0
+15:49:50  phone                0             0
+15:49:51  phone                0           104
+15:49:52  phone                0           202
+15:49:53  phone                0           197
+15:49:54  phone                0           187
+15:49:55  phone                0           213
+15:49:56  phone                0           210
+15:49:57  phone                0           340
+15:49:58  phone                0           450
+15:49:59  phone                0           286
+15:50:00  phone                0           333
+15:50:01  phone                1           408
+15:50:02  phone                0           339
+15:50:03  phone                0           247
+15:50:04  phone                0           360
+15:50:05  phone                0           438
+>> laptop download started
+15:50:06  both                 0           468
+15:50:07  both                69           468
+15:50:08  both              1308           392
+15:50:09  both               439           345
+15:50:10  both               664           367
+15:50:11  both              1152           524
+15:50:12  both              1233           410
+15:50:13  both               941           449
+15:50:14  both              1002           503
+15:50:15  both              1064           488
+15:50:16  both              1047           486
+15:50:17  both               851           504
+15:50:18  both              1272           294
+15:50:19  both              1368           279
+15:50:21  both               915           316
+15:50:22  both              1179           369
+15:50:23  both              1417           350
+15:50:24  both              1551           285
+15:50:25  both               842           308
+15:50:26  both              1199           416
+15:50:27  both              1426           383
+15:50:28  both              1333           361
+15:50:29  both               584           416
+15:50:30  both               828           413
+15:50:31  both              1091           475
+15:50:32  both              1078           486
+15:50:33  both              1256           455
+15:50:34  both              1104           443
+15:50:35  both              1301           337
+15:50:36  both               848           402
+>> CANCEL THE DOWNLOAD ON THE PHONE NOW
+15:50:37  laptop            1283           437
+15:50:38  laptop            1297           389
+15:50:39  laptop            1246           455
+15:50:40  laptop            1433           240
+15:50:41  laptop             932           400
+curl: (28) Operation timed out after 35000 milliseconds with 4686902762 out of 10737418240 bytes received
+15:50:42  laptop            1076           389
+15:50:43  laptop               0           345
+15:50:44  laptop               0            72
+15:50:45  laptop               0             0
+15:50:46  laptop               0             0
+15:50:47  laptop               0             0
+15:50:48  laptop               0             0
+15:50:49  laptop               0             0
+15:50:50  laptop               0             0
+15:50:51  laptop               0             0
+15:50:52  laptop               0             0
+15:50:53  laptop               0             0
+15:50:54  laptop               0             0
+15:50:55  laptop               0             0
+15:50:56  laptop               0             0
+
+## Summary (mean of each phase, first 3 s of a phase skipped)
+phone   laptop      0 Mbit/s  phone    254 Mbit/s  ping avg 29 ms max 32 ms
+both    laptop   1074 Mbit/s  phone    402 Mbit/s  ping avg 45 ms max 67 ms  Jain 0.829
+laptop  laptop    202 Mbit/s  phone     85 Mbit/s  ping avg 30 ms max 51 ms
