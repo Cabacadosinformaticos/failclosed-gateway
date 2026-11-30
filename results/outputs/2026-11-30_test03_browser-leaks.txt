@@ -1,0 +1,29 @@
+# 2026-11-30T15:13+00:00 Test 3, browser leak pages. Client laptop, vpn-a as exit node,
+# Chromium-based browser with WebRTC enabled (no blocking extension). Page text as shown.
+
+## ipleak.net
+Your IP addresses: 149.88.20.208, Portugal - Lisbon, Datacamp Limited
+IPv6 test not reachable. Browser default: IPv4. Fallback: Fail (timeout)
+WebRTC detection:
+  Local address hidden by the browser (mDNS) (host)  <uuid>.local
+  149.88.20.208  Portugal - Lisbon  Datacamp Limited
+DNS Addresses - 5 servers detected, 48 tests
+  2a00:1d24:409:93:9999::8   Spain - Madrid  i3D.net B.V  38 hit
+  213.179.217.8              Spain - Madrid  i3D.net B.V   9 hit
+  2a00:1d24:409:94:9999::9   Spain - Madrid  i3D.net B.V  19 hit
+  213.179.217.9              Spain - Madrid  i3D.net B.V  27 hit
+  2a00:1d24:409:91:9999::6   Spain - Madrid  i3D.net B.V   1 hit
+IP Address details: ASN 212238, network 149.88.16.0/20, Lisbon
+
+## browserleaks.com/webrtc
+Your Remote IP: IPv4 149.88.20.208, IPv6 -
+RTCPeerConnection: True. RTCDataChannel: True
+WebRTC Leak Test: No Leak
+Local IP Address: -
+Public IP Address: 149.88.20.208
+
+## Reading
+All DNS servers are Quad9 nodes hosted by i3D.net (AS49544), the upstream AdGuard Home on vpn-b
+reaches over DoH through the Mullvad tunnel. The IPv6 resolver addresses are Quad9's own
+interfaces answering the probe, not an IPv6 path of the client. No ISP or home resolver, no
+address other than the Mullvad exit.
