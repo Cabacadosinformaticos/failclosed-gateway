@@ -1,0 +1,12 @@
+# 2026-11-30T15:26:28+00:00 Test 20, comparison of setups
+{"setup": "gateway", "exit": "pt-lis-wg-201", "network": "DataPacket", "download_mbit": 1371, "ping_ms": 29, "dns_ms_median": 1, "dns_resolvers": ["AS49544 i3D.net B.V"], "page_ms_median": 446, "ad_hosts_blocked": "126/126"}
+{"setup": "mullvad-node", "exit": "pt-lis-wg-201", "network": "DataPacket", "download_mbit": 561, "ping_ms": 28, "dns_ms_median": 1, "dns_resolvers": ["AS49544 i3D.net B.V"], "page_ms_median": 431, "ad_hosts_blocked": "126/126"}
+{"setup": "no-vpn", "exit": "not Mullvad", "network": "ISP (not shown)", "download_mbit": 1973, "ping_ms": 4, "dns_ms_median": 2, "dns_resolvers": ["AS49544 i3D.net B.V"], "page_ms_median": 158, "ad_hosts_blocked": "126/126"}
+{"setup": "gateway", "exit": "pt-lis-wg-201", "network": "DataPacket", "download_mbit": 542, "ping_ms": 28, "dns_ms_median": 1, "dns_resolvers": ["AS49544 i3D.net B.V"], "page_ms_median": 440, "ad_hosts_blocked": "126/126"}
+{"setup": "mullvad-node", "exit": "pt-lis-wg-201", "network": "DataPacket", "download_mbit": 718, "ping_ms": 28, "dns_ms_median": 2, "dns_resolvers": ["AS49544 i3D.net B.V"], "page_ms_median": 407, "ad_hosts_blocked": "126/126"}
+{"setup": "no-vpn", "exit": "not Mullvad", "network": "ISP (not shown)", "download_mbit": 1970, "ping_ms": 4, "dns_ms_median": 1, "dns_resolvers": ["AS49544 i3D.net B.V"], "page_ms_median": 179, "ad_hosts_blocked": "126/126"}
+{"setup": "gateway", "exit": "pt-lis-wg-201", "network": "DataPacket", "download_mbit": 1402, "ping_ms": 30, "dns_ms_median": 1, "dns_resolvers": ["AS49544 i3D.net B.V"], "page_ms_median": 432, "ad_hosts_blocked": "126/126"}
+{"setup": "mullvad-node", "exit": "pt-lis-wg-201", "network": "DataPacket", "download_mbit": 739, "ping_ms": 29, "dns_ms_median": 1, "dns_resolvers": ["AS49544 i3D.net B.V"], "page_ms_median": 408, "ad_hosts_blocked": "126/126"}
+{"setup": "no-vpn", "exit": "not Mullvad", "network": "ISP (not shown)", "download_mbit": 1933, "ping_ms": 4, "dns_ms_median": 1, "dns_resolvers": ["AS49544 i3D.net B.V"], "page_ms_median": 170, "ad_hosts_blocked": "126/126"}
+{"setup": "reference: unfiltered resolver 1.1.1.1", "ad_hosts_resolved": "123/126"}
+# restored exit node: 3 line(s) with an active exit node
