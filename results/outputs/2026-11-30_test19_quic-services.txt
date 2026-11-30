@@ -1,0 +1,24 @@
+# 2026-11-30T15:22+00:00 Test 19, QUIC per service. Client laptop (Chromium-based browser), vpn-a as exit node.
+# Phase blocked: YouTube 64.1 s played in 64.0 s, 0 waiting events, 0 stall ms, 0 dropped frames (480p).
+# Phase QUIC allowed: YouTube 65.8 s played in 65.8 s, 0 waiting events, 0 stall ms, 0 dropped frames;
+# then Google search, Instagram, Cloudflare, TikTok web. Counters below cover the allowed phase.
+# toobig counts every ICMP fragmentation-needed vpn-a sent (all clients), the other sets only this client.
+
+IpFragFails                     1165               0.0
+
+attempt: 655 packets, 13 servers
+       422  AS15169 Google LLC
+       185  AS32934 Meta Platforms, Inc.
+        48  AS13335 Cloudflare, Inc.
+
+reply: 748 packets, 13 servers
+       465  AS15169 Google LLC
+       235  AS32934 Meta Platforms, Inc.
+        48  AS13335 Cloudflare, Inc.
+
+toobig: 0 packets, 0 servers
+
+## First run, discarded
+A first run counted server datagrams longer than 1280 bytes with 'meta length' in prerouting.
+UDP GRO forwarding on eth1 merges datagrams before the hook, so it counted merged sizes
+(835 'big' packets while IpFragFails rose by 2). The script now counts vpn-a's ICMP errors.

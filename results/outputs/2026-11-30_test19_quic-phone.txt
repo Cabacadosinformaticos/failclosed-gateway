@@ -1,0 +1,22 @@
+# 2026-11-30 15:55:11 to 16:04:48 (vpn-a clock) Test 19, QUIC per service on the phone phone (100.89.63.67),
+# home Wi-Fi, vpn-a as exit node, QUIC reject removed. Apps: TikTok and YouTube Shorts.
+# Seen by the user: no stall in either app. IpFragFails before 1 173.
+
+IpFragFails                     1514               0.0
+
+attempt: 5390 packets, 23 servers
+      3504  AS15169 Google LLC
+      1875  AS396986 Bytedance Inc.
+        11  AS32934 Meta Platforms, Inc.
+
+reply: 26865 packets, 23 servers
+     23182  AS15169 Google LLC
+      3669  AS396986 Bytedance Inc.
+        14  AS32934 Meta Platforms, Inc.
+
+toobig: 341 packets, 4 servers
+       335  AS396986 Bytedance Inc.
+         6  AS8075 Microsoft Corporation
+
+toobig_client: 335 packets, 1 servers
+       335  AS396986 Bytedance Inc.
