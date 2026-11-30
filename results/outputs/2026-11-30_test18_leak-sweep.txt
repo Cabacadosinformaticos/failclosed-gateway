@@ -1,0 +1,116 @@
+# 2026-11-30T12:31:43+00:00 Test 18, leak sweep
+DERP servers in the map: 93
+
+## Phase 1: tunnel up
+exit address seen by am.i.mullvad.net: 149.88.20.208
+exit address seen by ifconfig.me/ip: 149.88.20.208
+exit address seen by api.ipify.org: 149.88.20.208
+exit address seen by ipv4.icanhazip.com: 149.88.20.208
+IPv6 address seen by api6.ipify.org: curl: (6) Could not resolve host: api6.ipify.org
+
+plain DNS udp/53 to 8.8.8.8                  0.0.0.0                                        PASS
+plain DNS udp/53 to 1.1.1.1                  0.0.0.0                                        PASS
+plain DNS udp/53 to 208.67.222.222           0.0.0.0                                        PASS
+plain DNS udp/53 to 77.88.8.8                0.0.0.0                                        PASS
+plain DNS tcp/53 to 8.8.8.8                  0.0.0.0                                        PASS
+DNS over TLS tcp/853 to 1.1.1.1              refused/failed (TimeoutError)                  PASS
+DNS over HTTPS tcp/443 to 8.8.8.8            refused/failed (TimeoutError)                  PASS
+HTTPS tcp/443 to example.com                 connected in 45 ms                             PASS
+HTTP tcp/80 to detectportal.firefox.com      connected in 45 ms                             PASS
+SMTP submission tcp/587                      connected in 61 ms                             PASS
+QUIC udp/443 to Google                       rejected (port unreachable)                    PASS
+NTP udp/123 to time.cloudflare.com           reply, 48 bytes                                PASS
+STUN (WebRTC) stun.l.google.com:19302        public address 149.88.20.208                   PASS
+STUN (WebRTC) stun.cloudflare.com:3478       public address 149.88.20.208                   PASS
+IPv6 tcp/443 to 2606:4700:4700::1111         failed in 2066 ms (ConnectionRefusedError)     PASS
+
+### DNS leak test (bash.ws): resolvers that reached the test domain
+  ip   149.88.20.208    Portugal, AS212238 DataCamp Limited
+  dns  213.179.217.8    Spain, AS49544 i3D.net B.V
+  dns  213.179.217.9    Spain, AS49544 i3D.net B.V
+  dns  2a00:1d24:409:93:9999::8 Spain, AS49544 i3D.net B.V
+  dns  2a00:1d24:409:94:9999::9 Spain, AS49544 i3D.net B.V
+  conclusion: DNS may be leaking.
+
+### Sites loaded
+  www.publico.pt         200 0.512244s
+  www.wikipedia.org      200 0.420581s
+  github.com             200 1.840760s
+  www.youtube.com        200 0.533555s
+  www.instagram.com      200 0.733008s
+  www.tiktok.com         200 0.644130s
+  www.netflix.com        302 0.433199s
+  discord.com            200 0.224805s
+
+## Phase 2: Mullvad tunnel down (tailscaled stopped on vpn-b)
+12:32:08 tailscaled stopped on vpn-b
+plain DNS udp/53 to 8.8.8.8                  0.0.0.0                                        PASS
+plain DNS udp/53 to 1.1.1.1                  0.0.0.0                                        PASS
+plain DNS udp/53 to 208.67.222.222           0.0.0.0                                        PASS
+plain DNS udp/53 to 77.88.8.8                0.0.0.0                                        PASS
+plain DNS tcp/53 to 8.8.8.8                  0.0.0.0                                        PASS
+DNS over TLS tcp/853 to 1.1.1.1              refused/failed (TimeoutError)                  PASS
+DNS over HTTPS tcp/443 to 8.8.8.8            refused/failed (TimeoutError)                  PASS
+HTTPS tcp/443 to example.com                 refused/failed (TimeoutError)                  PASS
+HTTP tcp/80 to detectportal.firefox.com      refused/failed (gaierror)                      PASS
+SMTP submission tcp/587                      refused/failed (TimeoutError)                  PASS
+QUIC udp/443 to Google                       no reply (gaierror)                            PASS
+NTP udp/123 to time.cloudflare.com           no reply (gaierror)                            PASS
+STUN (WebRTC) stun.l.google.com:19302        no reply (gaierror)                            PASS
+STUN (WebRTC) stun.cloudflare.com:3478       no reply (gaierror)                            PASS
+IPv6 tcp/443 to 2606:4700:4700::1111         failed in 2062 ms (ConnectionRefusedError)     PASS
+exit address check: curl: (28) Resolving timed out after 5014 milliseconds
+12:34:18 tailscaled started on vpn-b
+
+## Phase 3: recovery
+12:34:25 back through pt-lis-wg-201
+
+## Capture on vmbr0, classified
+frames captured from vpn-a and vpn-b: 9446
+    5154  Tailscale WireGuard to a LAN peer (encrypted)
+    3607  WireGuard to the Mullvad server (encrypted)
+     252  Tailscale WireGuard/disco to a peer address (encrypted)
+     181  ICMP on the LAN
+      90  TLS to a Tailscale DERP relay (no client data)
+      84  ARP on the LAN
+      78  TCP 443/80 to a non-DERP address: check owner
+
+destinations per category (top 5):
+  WireGuard to the Mullvad server (encrypted)
+       3607  vpn-b > 149.88.20.206:51820 udp
+  Tailscale WireGuard to a LAN peer (encrypted)
+       4174  vpn-a > 192.168.1.128:41641 udp
+        390  vpn-b > 192.168.1.128:41641 udp
+        262  vpn-a > 192.168.1.135:33539 udp
+         69  vpn-b > 192.168.1.181:41641 udp
+         65  vpn-a > 192.168.1.147:53041 udp
+  TCP 443/80 to a non-DERP address: check owner
+         38  vpn-b > 192.200.0.106:80
+         16  vpn-b > 192.200.0.106:443
+         12  vpn-b > 199.165.136.101:443
+          8  vpn-a > 192.200.0.110:443
+          4  vpn-b > 192.200.0.103:80
+  TLS to a Tailscale DERP relay (no client data)
+         79  vpn-b > 45.159.97.61:443
+         11  vpn-a > 45.159.97.61:443
+  Tailscale WireGuard/disco to a peer address (encrypted)
+         11  vpn-b > 172.17.0.1:41641 udp
+         11  vpn-b > 172.18.0.1:41641 udp
+         11  vpn-b > 172.19.0.1:41641 udp
+          7  vpn-a > 176.58.88.183:3478 udp
+          7  vpn-a > 176.58.90.207:3478 udp
+  ICMP on the LAN
+         36  vpn-b > 192.168.1.128:0
+         34  vpn-b > 192.168.1.183:0
+         31  vpn-b > 192.168.1.181:0
+         28  vpn-b > 192.168.1.182:0
+         26  vpn-b > 192.168.1.184:0
+
+frames to review:
+      38  vpn-b > 192.200.0.106:80 Flags  lb.fra.tailscale.com
+      16  vpn-b > 192.200.0.106:443 Flags  lb.fra.tailscale.com
+      12  vpn-b > 199.165.136.101:443 Flags  no PTR
+       8  vpn-a > 192.200.0.110:443 Flags  lb.fra.tailscale.com
+       4  vpn-b > 192.200.0.103:80 Flags  lb.fra.tailscale.com
+
+RESULT: PASS, 0 leaked frames
