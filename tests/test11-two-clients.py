@@ -9,11 +9,12 @@ starts a download on the laptop for 30 s (both), then measures 20 s more while t
 to cancel. A ping to 1.1.1.1 from the laptop runs throughout. Prints one line per second and a
 summary with the mean rate per client per phase and Jain's fairness index for the shared phase.
 """
-import re, statistics, subprocess, sys, threading, time
+import os, re, statistics, subprocess, sys, threading, time
 
 PC, PHONE = sys.argv[1], sys.argv[2]
-SSH = ["ssh", "-i", r"%USERPROFILE%\.ssh\proxmox-gw".replace("%USERPROFILE%", __import__("os").environ["USERPROFILE"]),
-       "-o", "BatchMode=yes", "gwadmin@192.168.1.176"]
+# Proxmox host and SSH key; override with PVE_HOST and PVE_KEY.
+SSH = ["ssh", "-i", os.environ.get("PVE_KEY", os.path.expanduser("~/.ssh/id_ed25519")),
+       "-o", "BatchMode=yes", os.environ.get("PVE_HOST", "root@192.168.1.176")]
 A = "sudo pct exec 310 -- "
 RULES = (f"table ip t11 {{ counter pc {{ }}; counter phone {{ }}; chain post {{ type filter hook postrouting "
          f"priority 0; policy accept; oifname \"tailscale0\" ip daddr {PC} counter name pc; "

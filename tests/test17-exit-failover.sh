@@ -5,8 +5,9 @@
 # The client logs its public exit every 3 s; a capture on vmbr0 counts packets that are not
 # Tailscale transport (UDP 41641/3478 or WireGuard 51820) from either container.
 
-HOST=gwadmin@192.168.1.176
-KEY="$HOME/.ssh/proxmox-gw"
+# Proxmox host and SSH key; override with PVE_HOST and PVE_KEY.
+HOST=${PVE_HOST:-root@192.168.1.176}
+KEY=${PVE_KEY:-$HOME/.ssh/id_ed25519}
 ENDPOINT=$(ssh -i "$KEY" -o BatchMode=yes $HOST "sudo pct exec 311 -- tailscale status" </dev/null | awk '/exit node; direct/ {for (i=1;i<=NF;i++) if ($i=="direct") print $(i+1)}' | cut -d: -f1 | head -1)
 r() { ssh -i "$KEY" -o BatchMode=yes $HOST "$1" </dev/null; }
 

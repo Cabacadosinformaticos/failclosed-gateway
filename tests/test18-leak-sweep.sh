@@ -9,8 +9,9 @@
 # Tailscale coordination or a reply to administration counts as a leak.
 
 DIR=$(cd "$(dirname "$0")" && pwd)
-HOST=gwadmin@192.168.1.176
-KEY="$HOME/.ssh/proxmox-gw"
+# Proxmox host and SSH key; override with PVE_HOST and PVE_KEY.
+HOST=${PVE_HOST:-root@192.168.1.176}
+KEY=${PVE_KEY:-$HOME/.ssh/id_ed25519}
 MACS="ether src bc:24:11:7b:b6:e5 or ether src bc:24:11:ca:6a:c1"
 r() { ssh -i "$KEY" -o BatchMode=yes $HOST "$1" </dev/null; }
 probes() { python "$(cygpath -w "$DIR/test18-probes.py")" "$1"; }

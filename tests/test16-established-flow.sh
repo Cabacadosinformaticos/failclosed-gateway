@@ -5,8 +5,9 @@
 # it, then restart gw-routing on vpn-a (which deletes and re-adds rule 5300).
 # A leak shows as packets from the containers on vmbr0 to the download server or to Quad9.
 
-HOST=gwadmin@192.168.1.176
-KEY="$HOME/.ssh/proxmox-gw"
+# Proxmox host and SSH key; override with PVE_HOST and PVE_KEY.
+HOST=${PVE_HOST:-root@192.168.1.176}
+KEY=${PVE_KEY:-$HOME/.ssh/id_ed25519}
 MULLVAD=pt-lis-wg-201.mullvad.ts.net
 URL="https://proof.ovh.net/files/1Gb.dat"
 IPS=$(powershell -NoProfile -Command "(Resolve-DnsName proof.ovh.net -Type A -DnsOnly).IPAddress -join ' '")

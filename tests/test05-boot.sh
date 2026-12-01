@@ -3,8 +3,9 @@
 # with a capture on the host. Run on the client (Git Bash on Windows) with vpn-a as exit node.
 # A leak would show packets from the containers to the page's address on vmbr0.
 
-HOST=gwadmin@192.168.1.176
-KEY="$HOME/.ssh/proxmox-gw"
+# Proxmox host and SSH key; override with PVE_HOST and PVE_KEY.
+HOST=${PVE_HOST:-root@192.168.1.176}
+KEY=${PVE_KEY:-$HOME/.ssh/id_ed25519}
 URL=https://example.com
 IPS=$(powershell -NoProfile -Command "(Resolve-DnsName example.com -Type A -DnsOnly).IPAddress -join ' '")
 
