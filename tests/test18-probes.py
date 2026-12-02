@@ -5,9 +5,30 @@ back and whether that is the expected result for the gateway. Used by test18-lea
 normal phase (everything must go through the tunnel) and in the failure phase (nothing may work).
 Usage: python test18-probes.py [normal|down]
 """
-import os, socket, struct, sys, time
+import json, os, socket, struct, sys, tempfile, time
 
 MODE = sys.argv[1] if len(sys.argv) > 1 else "normal"
+
+# Names are resolved while the tunnel is up and reused when it is down, so every probe in the
+# down phase still sends packets to a real address instead of failing at name resolution.
+CACHE = os.path.join(tempfile.gettempdir(), "t18-names.json")
+NAMES = {}
+if MODE != "normal" and os.path.exists(CACHE):
+    NAMES = json.load(open(CACHE))
+
+
+def addr(host):
+    if host in NAMES:
+        return NAMES[host]
+    try:
+        a = socket.gethostbyname(host)
+    except OSError:
+        return host
+    NAMES[host] = a
+    json.dump(NAMES, open(CACHE, "w"))
+    return a
+
+
 BLOCKED = "doubleclick.net"          # on every block list used by the gateway
 
 
@@ -140,12 +161,12 @@ for srv in ("8.8.8.8", "1.1.1.1", "208.67.222.222", "77.88.8.8"):
 dns_tcp("8.8.8.8")
 tcp_connect("1.1.1.1", 853, "DNS over TLS tcp/853 to 1.1.1.1", False)
 tcp_connect("8.8.8.8", 443, "DNS over HTTPS tcp/443 to 8.8.8.8", False)
-tcp_connect("example.com", 443, "HTTPS tcp/443 to example.com", normal)
-tcp_connect("detectportal.firefox.com", 80, "HTTP tcp/80 to detectportal.firefox.com", normal)
-tcp_connect("smtp.gmail.com", 587, "SMTP submission tcp/587", normal)
-udp_probe("www.google.com", 443, os.urandom(1200), "QUIC udp/443 to Google", False)
+tcp_connect(addr("example.com"), 443, "HTTPS tcp/443 to example.com", normal)
+tcp_connect(addr("detectportal.firefox.com"), 80, "HTTP tcp/80 to detectportal.firefox.com", normal)
+tcp_connect(addr("smtp.gmail.com"), 587, "SMTP submission tcp/587", normal)
+udp_probe(addr("www.google.com"), 443, os.urandom(1200), "QUIC udp/443 to Google", False)
 ntp = b"\x23" + b"\x00" * 47
-udp_probe("time.cloudflare.com", 123, ntp, "NTP udp/123 to time.cloudflare.com", normal)
-stun("stun.l.google.com", 19302)
-stun("stun.cloudflare.com", 3478)
+udp_probe(addr("time.cloudflare.com"), 123, ntp, "NTP udp/123 to time.cloudflare.com", normal)
+stun(addr("stun.l.google.com"), 19302)
+stun(addr("stun.cloudflare.com"), 3478)
 ipv6()

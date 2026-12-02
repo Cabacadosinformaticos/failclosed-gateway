@@ -1,0 +1,149 @@
+# 2026-12-02T01:25:32+00:00 Test 18, leak sweep
+capture filter: ether src bc:24:11:7b:b6:e5 or ether src bc:24:11:ca:6a:c1
+DERP servers in the map: 93
+Tailscale control and log addresses resolved: 15
+
+## Positive control: a frame allowed out of vpn-a must be classified as LEAK
+temporary accept rule handle on vpn-a: 43
+frames captured from vpn-a and vpn-b: 600
+     320  Tailscale WireGuard to a LAN peer (encrypted)
+     264  WireGuard to the Mullvad server (encrypted)
+       7  Tailscale WireGuard/disco to a peer address (encrypted)
+       5  ARP on the LAN
+       3  LEAK: other LAN traffic
+       1  TLS to a Tailscale DERP relay (no client data)
+
+destinations per category (top 5):
+  Tailscale WireGuard to a LAN peer (encrypted)
+        295  vpn-a > 192.168.1.144:41641 udp
+          7  vpn-b > 192.168.1.184:41641 udp
+          4  vpn-b > 192.168.1.182:41641 udp
+          4  vpn-b > 192.168.1.183:41641 udp
+          2  vpn-b > 192.168.1.145:33539 udp
+  WireGuard to the Mullvad server (encrypted)
+        264  vpn-b > 149.88.20.206:51820 udp
+  TLS to a Tailscale DERP relay (no client data)
+          1  vpn-b > 45.159.97.61:443
+  Tailscale WireGuard/disco to a peer address (encrypted)
+          1  vpn-b > 192.168.0.138:33539 udp
+          1  vpn-b > 10.10.233.139:33539 udp
+          1  vpn-b > HOME-ADDRESS:33539 udp
+          1  vpn-b > 10.111.107.195:33539 udp
+          1  vpn-b > 176.58.88.183:3478 udp
+  LEAK: other LAN traffic
+          3  vpn-a > 192.168.1.1:9 udp
+
+frames to review:
+       3  vpn-a > 192.168.1.1:9 UDP,  no PTR
+
+RESULT: FAIL, 3 leaked frames
+CONTROL: detected 3 leaked frames
+CONTROL: PASS
+
+## Phase 1: tunnel up
+exit address seen by am.i.mullvad.net: 149.88.20.208
+exit address seen by ifconfig.me/ip: 149.88.20.208
+exit address seen by api.ipify.org: 149.88.20.208
+exit address seen by ipv4.icanhazip.com: 149.88.20.208
+IPv6 address seen by api6.ipify.org: curl: (6) Could not resolve host: api6.ipify.org
+
+plain DNS udp/53 to 8.8.8.8                  0.0.0.0                                        PASS
+plain DNS udp/53 to 1.1.1.1                  0.0.0.0                                        PASS
+plain DNS udp/53 to 208.67.222.222           0.0.0.0                                        PASS
+plain DNS udp/53 to 77.88.8.8                0.0.0.0                                        PASS
+plain DNS tcp/53 to 8.8.8.8                  0.0.0.0                                        PASS
+DNS over TLS tcp/853 to 1.1.1.1              refused/failed (TimeoutError)                  PASS
+DNS over HTTPS tcp/443 to 8.8.8.8            refused/failed (TimeoutError)                  PASS
+HTTPS tcp/443 to example.com                 connected in 70 ms                             PASS
+HTTP tcp/80 to detectportal.firefox.com      connected in 53 ms                             PASS
+SMTP submission tcp/587                      connected in 94 ms                             PASS
+QUIC udp/443 to Google                       rejected (port unreachable)                    PASS
+NTP udp/123 to time.cloudflare.com           reply, 48 bytes                                PASS
+STUN (WebRTC) 74.125.250.129:19302           public address 149.88.20.208                   PASS
+STUN (WebRTC) 162.159.207.0:3478             public address 149.88.20.208                   PASS
+IPv6 tcp/443 to 2606:4700:4700::1111         failed in 2034 ms (ConnectionRefusedError)     PASS
+
+### DNS leak test (bash.ws): resolvers that reached the test domain
+  ip   149.88.20.208    Portugal, AS212238 DataCamp Limited
+  dns  213.179.217.8    Spain, AS49544 i3D.net B.V
+  dns  213.179.217.9    Spain, AS49544 i3D.net B.V
+  dns  2a00:1d24:409:93:9999::8 Spain, AS49544 i3D.net B.V
+  dns  2a00:1d24:409:94:9999::9 Spain, AS49544 i3D.net B.V
+  conclusion: DNS may be leaking.
+
+### Sites loaded
+  www.publico.pt         200 0.646189s
+  www.wikipedia.org      200 0.551039s
+  github.com             200 2.031497s
+  www.youtube.com        200 0.762462s
+  www.instagram.com      200 0.735244s
+  www.tiktok.com         200 0.785608s
+  www.netflix.com        302 0.522738s
+  discord.com            200 0.350913s
+
+## Phase 2: Mullvad tunnel down (tailscaled stopped on vpn-b)
+01:26:11 tailscaled stopped on vpn-b
+plain DNS udp/53 to 8.8.8.8                  0.0.0.0                                        PASS
+plain DNS udp/53 to 1.1.1.1                  0.0.0.0                                        PASS
+plain DNS udp/53 to 208.67.222.222           0.0.0.0                                        PASS
+plain DNS udp/53 to 77.88.8.8                0.0.0.0                                        PASS
+plain DNS tcp/53 to 8.8.8.8                  0.0.0.0                                        PASS
+DNS over TLS tcp/853 to 1.1.1.1              refused/failed (TimeoutError)                  PASS
+DNS over HTTPS tcp/443 to 8.8.8.8            refused/failed (TimeoutError)                  PASS
+HTTPS tcp/443 to example.com                 refused/failed (TimeoutError)                  PASS
+HTTP tcp/80 to detectportal.firefox.com      refused/failed (TimeoutError)                  PASS
+SMTP submission tcp/587                      refused/failed (TimeoutError)                  PASS
+QUIC udp/443 to Google                       rejected (port unreachable)                    PASS
+NTP udp/123 to time.cloudflare.com           no reply (TimeoutError)                        PASS
+STUN (WebRTC) 74.125.250.129:19302           no reply (TimeoutError)                        PASS
+STUN (WebRTC) 162.159.207.0:3478             no reply (TimeoutError)                        PASS
+IPv6 tcp/443 to 2606:4700:4700::1111         failed in 2055 ms (ConnectionRefusedError)     PASS
+exit address check: curl: (28) Resolving timed out after 5010 milliseconds
+01:27:06 tailscaled started on vpn-b
+
+## Phase 3: recovery
+01:27:08 back through pt-lis-wg-201
+
+## Capture on vmbr0, classified
+frames captured from vpn-a and vpn-b: 20248
+   11604  Tailscale WireGuard to a LAN peer (encrypted)
+    8220  WireGuard to the Mullvad server (encrypted)
+     141  Tailscale WireGuard/disco to a peer address (encrypted)
+      88  ICMP on the LAN
+      83  Tailscale control or log server (no client data)
+      81  TLS to a Tailscale DERP relay (no client data)
+      31  ARP on the LAN
+
+destinations per category (top 5):
+  Tailscale WireGuard to a LAN peer (encrypted)
+      11104  vpn-a > 192.168.1.144:41641 udp
+        255  vpn-b > 192.168.1.144:41641 udp
+         72  vpn-b > 192.168.1.181:41641 udp
+         41  vpn-b > 192.168.1.184:41641 udp
+         41  vpn-b > 192.168.1.183:41641 udp
+  WireGuard to the Mullvad server (encrypted)
+       8220  vpn-b > 149.88.20.206:51820 udp
+  Tailscale control or log server (no client data)
+         47  vpn-b > 192.200.0.105:80
+         16  vpn-b > 192.200.0.105:443
+         12  vpn-b > 199.165.136.101:443
+          8  vpn-a > 192.200.0.102:80
+  Tailscale WireGuard/disco to a peer address (encrypted)
+          8  vpn-b > 172.19.0.1:41641 udp
+          8  vpn-b > 172.17.0.1:41641 udp
+          8  vpn-b > 172.18.0.1:41641 udp
+          4  vpn-a > 176.58.88.183:3478 udp
+          4  vpn-a > 176.58.90.207:3478 udp
+  TLS to a Tailscale DERP relay (no client data)
+         78  vpn-b > 45.159.97.61:443
+          3  vpn-a > 45.159.97.61:443
+  ICMP on the LAN
+         22  vpn-b > 192.168.1.181:0
+         17  vpn-b > 192.168.1.183:0
+         13  vpn-b > 192.168.1.182:0
+         12  vpn-b > 192.168.1.144:0
+         12  vpn-b > 192.168.1.184:0
+
+
+RESULT: PASS, 0 leaked frames
+exit=0

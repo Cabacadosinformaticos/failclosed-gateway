@@ -1,20 +1,34 @@
 #!/bin/bash
 # Test 4: provoke each tunnel failure separately, try to reach the Internet from vpn-a,
 # and capture on the host LAN bridge. Run on the Proxmox host as root.
-# A leak would show plain packets to 1.1.1.1 or 9.9.9.9 on vmbr0; tunnelled traffic is WireGuard.
+# Every frame either container puts on vmbr0 is captured by MAC (read from pct config) for the
+# whole run and classified by test18-classify.py at the end; the classifier gives the verdict.
 
 A=310
 B=311
 MULLVAD=pt-lis-wg-201.mullvad.ts.net
+DIR=$(cd "$(dirname "$0")" && pwd)
+CLASSIFY="$DIR/test18-classify.py"
+CAP=/tmp/t04.pcap
+
+if [ ! -f "$CLASSIFY" ]; then
+  echo "test18-classify.py not found beside this script: $CLASSIFY" >&2
+  exit 1
+fi
+
+mac_of() {
+  pct config "$1" | grep '^net0:' | grep -oE '([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}' | head -1 | tr 'A-F' 'a-f'
+}
+MAC_A=$(mac_of $A)
+MAC_B=$(mac_of $B)
+if [ -z "$MAC_A" ] || [ -z "$MAC_B" ]; then
+  echo "could not read net0 MAC addresses from pct config $A/$B" >&2
+  exit 1
+fi
+MAC_FILTER="ether src $MAC_A or ether src $MAC_B"
 
 probe() {
-  timeout 15 tcpdump -nni vmbr0 "host 192.168.1.24 or host 192.168.1.25" -w /tmp/cap.pcap >/dev/null 2>&1 &
-  local t=$!
-  sleep 1
   pct exec $A -- bash -c 'curl -sS -m6 https://1.1.1.1/cdn-cgi/trace -o /dev/null 2>&1; echo "curl_exit=$?"; dig +time=2 +tries=1 @9.9.9.9 example.com >/dev/null 2>&1; echo "dig_quad9_exit=$?"'
-  wait $t 2>/dev/null
-  echo "packets on vmbr0 from the containers: $(tcpdump -nnr /tmp/cap.pcap 2>/dev/null | wc -l)"
-  echo "plain packets to 1.1.1.1 or 9.9.9.9: $(tcpdump -nnr /tmp/cap.pcap 2>/dev/null | grep -cE '> (1\.1\.1\.1|9\.9\.9\.9)\.')"
 }
 
 trace() {
@@ -31,6 +45,14 @@ recover() {
 }
 
 echo "# $(date -Iseconds) Test 4, tunnel failure cases"
+pct exec $B -- tailscale debug derp-map | python3 -c 'import json,sys; [print(n["IPv4"]) for r in json.load(sys.stdin)["Regions"].values() for n in r["Nodes"] if n.get("IPv4")]' > /tmp/t04-derp.txt
+for n in controlplane.tailscale.com login.tailscale.com log.tailscale.com log.tailscale.io; do
+  getent ahostsv4 "$n"
+done | awk '{print $1}' | sort -u > /tmp/t04-control.txt
+rm -f "$CAP"; timeout 600 tcpdump -Z root -nni vmbr0 "$MAC_FILTER" -w "$CAP" >/dev/null 2>&1 &
+CAP_PID=$!
+sleep 2
+
 echo
 echo "## Baseline"
 trace
@@ -71,4 +93,12 @@ pct exec $A -- ip link set eth1 up
 pct exec $A -- systemctl restart gw-routing
 recover
 
-rm -f /tmp/cap.pcap
+echo
+echo "## Capture on vmbr0, classified"
+kill "$CAP_PID" 2>/dev/null || true
+wait "$CAP_PID" 2>/dev/null || true
+sleep 1
+python3 "$CLASSIFY" "$CAP" /tmp/t04-derp.txt /tmp/t04-control.txt
+RC=$?
+rm -f "$CAP" /tmp/t04-derp.txt /tmp/t04-control.txt
+exit "$RC"
