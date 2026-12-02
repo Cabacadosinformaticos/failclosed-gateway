@@ -1,0 +1,15 @@
+# 2026-12-02T01:08:34+00:00 Test 3 (follow-up): which resolver answers behind AdGuard Home
+# Client: laptop, exit node vpn-a, tailnet DNS = vpn-b (fd7a:115c:a1e0::53 via MagicDNS)
+
+$ nslookup -type=TXT on.quad9.net
+Non-authoritative answer:
+Server:  magicdns.localhost-tailscale-daemon
+Address:  fd7a:115c:a1e0::53
+on.quad9.net	text =
+	"yes.quad9.net"
+
+Quad9 answers this name with "yes.quad9.net" only to queries that reach Quad9 itself;
+any other resolver returns the public record or nothing. AdGuard Home's only upstreams are
+https://9.9.9.9/dns-query and https://149.112.112.112/dns-query (Quad9 DoH), so the recursive resolvers seen by bash.ws and
+browserleaks (213.179.217.8 and .9, 2a00:1d24::/32, AS49544 i3D.net, Madrid) are Quad9
+nodes hosted by i3D.net, reached from the Mullvad exit in Lisbon.

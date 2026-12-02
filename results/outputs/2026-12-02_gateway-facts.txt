@@ -1,0 +1,57 @@
+# 2026-12-02T01:17:28+00:00 Gateway facts (read-only)
+
+## Versions and kernel
+vpn-a tailscale: 1.104.7
+vpn-b tailscale: 1.104.7
+vpn-b AdGuard Home: AdGuard Home, version v0.107.80
+vpn-a nft: nftables v1.1.3 (Commodore Bullmoose #4)
+vpn-b nft: nftables v1.1.3 (Commodore Bullmoose #4)
+host kernel: 7.0.14-28-pve
+vpn-a kernel: 7.0.14-28-pve
+vpn-b kernel: 7.0.14-28-pve
+
+## AdGuard Home filter lists (enabled)
+  id 1   HaGeZi Multi PRO                                 rules 227296   https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/pro.txt
+  id 2   AdGuard DNS filter                               rules 198924   https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt
+  id 3   HaGeZi Threat Intelligence Feeds medium          rules 422763   https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/tif.medium.txt
+  id 4   HaGeZi DoH only                                  rules 3565     https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/doh.txt
+filter directory size: 19M
+
+## AdGuard Home user rules
+user_rules entries: 12
+
+## Journal
+ct 310 journald Storage: Storage=volatile
+ct 310 journal sizes: /var/log/journal=4.0K /run/log/journal=4.0M 
+ct 310 files in /var/log/journal: 0
+ct 311 journald Storage: Storage=volatile
+ct 311 journal sizes: /var/log/journal=4.0K /run/log/journal=6.7M 
+ct 311 files in /var/log/journal: 0
+
+## LogFilterPatterns drop-ins in force
+vpn-a tailscaled:
+LogFilterPatterns=~open-conn-track
+vpn-b tailscaled:
+LogFilterPatterns=~open-conn-track
+vpn-b AdGuardHome:
+LogFilterPatterns=~question=
+
+## nftables rules per table
+ct 310:
+      34  inet gw
+      16  ip filter
+       5  ip gw_nat
+       5  ip mangle
+       5  ip nat
+      13  ip6 filter
+       5  ip6 mangle
+       5  ip6 nat
+ct 311:
+      28  inet gw
+      16  ip filter
+       3  ip gw_nat
+       5  ip mangle
+       5  ip nat
+      13  ip6 filter
+       5  ip6 mangle
+       5  ip6 nat
