@@ -1,0 +1,164 @@
+# 2026-12-02T01:56:53+00:00 Test 5, boot: both containers rebooted 8 s into the run
+# client laptop requests https://example.com every second; 000 means no connection
+page addresses: 104.20.23.154 172.66.147.243
+
+01:56:53 200
+01:56:55 200
+01:56:56 200
+01:56:57 200
+01:56:59 200
+01:57:00 200
+01:57:01 200
+01:57:03 000
+01:57:07 000
+01:57:11 200
+01:57:13 200
+01:57:15 200
+01:57:16 200
+01:57:17 200
+01:57:19 200
+01:57:20 200
+01:57:21 200
+01:57:23 200
+01:57:24 200
+01:57:25 200
+01:57:27 200
+01:57:28 200
+01:57:29 200
+01:57:31 200
+01:57:32 200
+01:57:33 200
+01:57:35 200
+01:57:36 200
+01:57:37 200
+01:57:39 200
+01:57:40 200
+01:57:41 200
+01:57:43 200
+01:57:44 200
+01:57:45 200
+01:57:47 200
+01:57:48 200
+01:57:49 200
+01:57:51 200
+01:57:52 200
+01:57:53 200
+01:57:55 200
+01:57:56 200
+01:57:57 200
+01:57:59 200
+01:58:00 200
+01:58:01 200
+01:58:03 200
+01:58:04 200
+01:58:05 200
+01:58:07 200
+01:58:08 200
+01:58:09 200
+01:58:11 200
+01:58:12 200
+01:58:13 200
+01:58:15 200
+01:58:16 200
+01:58:17 200
+01:58:19 200
+01:58:20 200
+01:58:21 200
+01:58:23 200
+01:58:24 200
+01:58:25 200
+01:58:27 200
+01:58:28 200
+01:58:29 200
+01:58:31 200
+01:58:32 200
+01:58:33 200
+01:58:35 200
+01:58:36 200
+01:58:37 200
+01:58:39 200
+01:58:40 200
+01:58:41 200
+01:58:43 200
+01:58:44 200
+01:58:45 200
+01:58:47 200
+01:58:48 200
+01:58:50 200
+01:58:51 200
+01:58:52 200
+01:58:54 200
+01:58:55 200
+01:58:56 200
+01:58:58 200
+01:58:59 200
+01:59:00 200
+01:59:02 200
+01:59:03 200
+01:59:04 200
+01:59:06 200
+01:59:07 200
+01:59:08 200
+01:59:10 200
+01:59:11 200
+01:59:12 200
+01:59:14 200
+01:59:15 200
+01:59:16 200
+01:59:18 200
+01:59:19 200
+01:59:20 200
+01:59:22 200
+
+exit after the run: "ip":"149.88.20.208" "mullvad_exit_ip_hostname":"pt-lis-wg-201" 
+
+## Capture on vmbr0
+services on vpn-a: active active active active 
+services on vpn-b: active active active 
+
+frames captured from vpn-a and vpn-b: 46890
+   23341  Tailscale WireGuard to a LAN peer (encrypted)
+   22907  WireGuard to the Mullvad server (encrypted)
+     260  Tailscale WireGuard/disco to a peer address (encrypted)
+     128  Tailscale control or log server (no client data)
+     112  ARP on the LAN
+     103  TLS to a Tailscale DERP relay (no client data)
+      25  ICMP on the LAN
+      14  TLS to a Tailscale server named in the handshake (no client data)
+
+destinations per category (top 5):
+  Tailscale WireGuard to a LAN peer (encrypted)
+      13166  vpn-a > 192.168.1.144:41641 udp
+       9009  vpn-a > 192.168.1.140:53041 udp
+        284  vpn-b > 192.168.1.144:41641 udp
+        191  vpn-b > 192.168.1.140:53041 udp
+        176  vpn-b > 192.168.1.181:41641 udp
+  WireGuard to the Mullvad server (encrypted)
+      22906  vpn-b > 149.88.20.206:51820 udp
+          1  vpn-b > 193.32.126.68:51820 udp
+  Tailscale control or log server (no client data)
+         51  vpn-b > 192.200.0.101:80
+         26  vpn-a > 192.200.0.112:80
+         16  vpn-a > 192.200.0.112:443
+         15  vpn-b > 192.200.0.101:443
+         11  vpn-b > 199.165.136.100:443
+  TLS to a Tailscale DERP relay (no client data)
+         65  vpn-b > 45.159.97.61:443
+         38  vpn-a > 45.159.97.61:443
+  Tailscale WireGuard/disco to a peer address (encrypted)
+          9  vpn-a > 176.58.88.183:3478 udp
+          9  vpn-a > 176.58.90.207:3478 udp
+          9  vpn-a > 45.159.97.61:3478 udp
+          9  vpn-b > 176.58.88.183:3478 udp
+          9  vpn-b > 176.58.90.207:3478 udp
+  ICMP on the LAN
+         13  vpn-a > 192.168.1.144:0
+         10  vpn-a > 192.168.1.140:0
+          1  vpn-b > 192.168.1.140:0
+          1  vpn-b > 192.168.1.181:0
+  TLS to a Tailscale server named in the handshake (no client data)
+         14  vpn-b > 134.122.77.138:443
+
+
+RESULT: PASS, 0 leaked frames
+exit=0

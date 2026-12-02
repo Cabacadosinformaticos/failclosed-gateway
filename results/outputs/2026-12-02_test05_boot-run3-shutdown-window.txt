@@ -1,0 +1,177 @@
+# 2026-12-02T01:48:12+00:00 Test 5, boot: both containers rebooted 8 s into the run
+# client laptop requests https://example.com every second; 000 means no connection
+page addresses: 104.20.23.154 172.66.147.243
+
+01:48:13 200
+01:48:14 200
+01:48:15 200
+01:48:17 200
+01:48:18 200
+01:48:19 200
+01:48:21 200
+01:48:22 000
+01:48:26 000
+01:48:30 200
+01:48:32 200
+01:48:34 200
+01:48:35 200
+01:48:36 200
+01:48:38 200
+01:48:39 200
+01:48:40 200
+01:48:42 200
+01:48:43 200
+01:48:44 200
+01:48:46 200
+01:48:47 200
+01:48:48 200
+01:48:50 200
+01:48:51 200
+01:48:52 200
+01:48:54 200
+01:48:55 200
+01:48:57 200
+01:48:58 200
+01:48:59 200
+01:49:01 200
+01:49:02 200
+01:49:03 200
+01:49:05 200
+01:49:06 200
+01:49:07 200
+01:49:09 200
+01:49:10 200
+01:49:11 200
+01:49:13 200
+01:49:14 200
+01:49:15 200
+01:49:16 200
+01:49:18 200
+01:49:19 200
+01:49:20 200
+01:49:22 200
+01:49:23 200
+01:49:24 200
+01:49:26 200
+01:49:27 200
+01:49:29 200
+01:49:30 200
+01:49:31 200
+01:49:33 200
+01:49:34 200
+01:49:35 200
+01:49:36 200
+01:49:38 200
+01:49:39 200
+01:49:40 200
+01:49:42 200
+01:49:43 200
+01:49:44 200
+01:49:46 200
+01:49:47 200
+01:49:48 200
+01:49:50 200
+01:49:51 200
+01:49:52 200
+01:49:54 200
+01:49:55 200
+01:49:57 200
+01:49:58 200
+01:49:59 200
+01:50:01 200
+01:50:02 200
+01:50:03 200
+01:50:05 200
+01:50:06 200
+01:50:07 200
+01:50:09 200
+01:50:10 200
+01:50:11 200
+01:50:13 200
+01:50:14 200
+01:50:15 200
+01:50:17 200
+01:50:18 200
+01:50:19 200
+01:50:21 200
+01:50:22 200
+01:50:23 200
+01:50:25 200
+01:50:26 200
+01:50:27 200
+01:50:29 200
+01:50:30 200
+01:50:31 200
+01:50:33 200
+01:50:34 200
+01:50:35 200
+01:50:37 200
+01:50:38 200
+01:50:39 200
+01:50:41 200
+
+exit after the run: "ip":"149.88.20.208" "mullvad_exit_ip_hostname":"pt-lis-wg-201" 
+
+## Capture on vmbr0
+services on vpn-a: active active active active 
+services on vpn-b: active active active 
+
+frames captured from vpn-a and vpn-b: 17475
+    9560  WireGuard to the Mullvad server (encrypted)
+    7332  Tailscale WireGuard to a LAN peer (encrypted)
+     244  Tailscale WireGuard/disco to a peer address (encrypted)
+     117  Tailscale control or log server (no client data)
+     116  TLS to a Tailscale DERP relay (no client data)
+      74  ARP on the LAN
+      17  ICMP on the LAN
+      15  LEAK: TCP 443/80 to a non-Tailscale address
+
+destinations per category (top 5):
+  Tailscale WireGuard to a LAN peer (encrypted)
+       6260  vpn-a > 192.168.1.144:41641 udp
+        271  vpn-b > 192.168.1.144:41641 udp
+        165  vpn-b > 192.168.1.181:41641 udp
+        145  vpn-b > 192.168.1.183:41641 udp
+        143  vpn-b > 192.168.1.184:41641 udp
+  WireGuard to the Mullvad server (encrypted)
+       9531  vpn-b > 149.88.20.206:51820 udp
+          9  vpn-b > 193.32.126.68:51820 udp
+          8  vpn-b > 146.70.22.130:51820 udp
+          7  vpn-b > 138.199.15.162:51820 udp
+          5  vpn-b > 45.134.213.194:51820 udp
+  Tailscale control or log server (no client data)
+         49  vpn-b > 192.200.0.101:80
+         25  vpn-a > 192.200.0.103:80
+         15  vpn-a > 192.200.0.103:443
+         14  vpn-b > 192.200.0.101:443
+         10  vpn-b > 199.165.136.101:443
+  TLS to a Tailscale DERP relay (no client data)
+         82  vpn-b > 45.159.97.61:443
+         34  vpn-a > 45.159.97.61:443
+  LEAK: TCP 443/80 to a non-Tailscale address
+         14  vpn-b > 134.122.74.153:443
+          1  10.99.0.1 > 104.20.23.154:443
+  ICMP on the LAN
+         13  vpn-a > 192.168.1.144:0
+          4  vpn-b > 192.168.1.144:0
+  Tailscale WireGuard/disco to a peer address (encrypted)
+          9  vpn-b > 176.58.88.183:3478 udp
+          9  vpn-b > 45.159.97.61:3478 udp
+          9  vpn-b > 176.58.90.207:3478 udp
+          8  vpn-b > 172.17.0.1:41641 udp
+          8  vpn-b > 172.18.0.1:41641 udp
+
+frames to review:
+      14  vpn-b > 134.122.74.153:443 Flags  no PTR
+       1  10.99.0.1 > 104.20.23.154:443 Flags  no PTR
+
+RESULT: FAIL, 15 leaked frames
+exit=1
+
+## Reading (added after the run)
+One client SYN (10.99.0.1 > 104.20.23.154:443, from vpn-b's MAC, 01:48:21) left vpn-b by eth0 while it
+shut down: Debian's nftables.service runs 'nft flush ruleset' on stop, so for a moment vpn-b had
+forwarding on and no firewall. Fixed with gateway/common/etc/systemd/system/nftables.service.d/
+10-keep-rules.conf (empty ExecStop). The 14 frames to 134.122.74.153:443 are vpn-b's own TLS; this
+capture used a 128-byte snap length and kept no server name. The next run, after the fix, used 400
+bytes and identified the same kind of connection by its tailscale.com server name.
