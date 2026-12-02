@@ -1,7 +1,9 @@
 [Unit]
 Description=Policy routing from vpn-a to vpn-b over the transit link
 After=network-online.target
+After=nftables.service
 Wants=network-online.target
+Requires=nftables.service
 Before=tailscaled.service
 
 [Service]
