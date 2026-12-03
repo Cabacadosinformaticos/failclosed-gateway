@@ -1,0 +1,40 @@
+# 2026-12-02T01:27:34+00:00 Test 15, MSS on vpn-a and throughput from this laptop
+host nproc: 24
+ct 310 configured: cores: 2 memory: 1024 
+ct 311 configured: cores: 2 memory: 1024 
+
+## SYN packets on vpn-a tailscale0 (MSS after clamping)
+tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
+listening on tailscale0, link-type RAW (Raw IP), snapshot length 262144 bytes
+01:27:36.193895 IP 140.82.112.26.443 > 100.100.23.24.53883: Flags [S.], seq 2054574795, ack 2137660071, win 65535, options [mss 1240,nop,nop,sackOK,nop,wscale 10], length 0
+01:27:37.250874 IP 100.100.23.24.63269 > 87.196.55.229.6881: Flags [S], seq 3740156507, win 64480, options [mss 1240,nop,wscale 8,nop,nop,sackOK], length 0
+01:27:37.250907 IP 100.100.23.24.63268 > 104.28.224.66.57178: Flags [S], seq 3530135843, win 64480, options [mss 1240,nop,wscale 8,nop,nop,sackOK], length 0
+01:27:37.389763 IP 100.100.23.24.53876 > 196.189.116.17.60353: Flags [S], seq 1526098299, win 64480, options [mss 1240,nop,wscale 8,nop,nop,sackOK], length 0
+01:27:37.389794 IP 100.100.23.24.53873 > 149.88.20.208.5911: Flags [S], seq 3404292040, win 64480, options [mss 1240,nop,wscale 8,nop,nop,sackOK], length 0
+01:27:37.389809 IP 100.100.23.24.53877 > 23.234.76.63.56786: Flags [S], seq 2492655966, win 64480, options [mss 1240,nop,wscale 8,nop,nop,sackOK], length 0
+01:27:37.389822 IP 100.100.23.24.53874 > 190.5.32.52.53925: Flags [S], seq 2143859477, win 64480, options [mss 1240,nop,wscale 8,nop,nop,sackOK], length 0
+01:27:37.516535 IP 100.100.23.24.53886 > 104.20.23.154.443: Flags [S], seq 1301523537, win 64480, options [mss 1240,nop,wscale 8,nop,nop,sackOK], length 0
+01:27:37.568809 IP 104.20.23.154.443 > 100.100.23.24.53886: Flags [S.], seq 37149196, ack 1301523538, win 65535, options [mss 1240,nop,nop,sackOK,nop,wscale 13], length 0
+01:27:37.754873 IP 100.100.23.24.53887 > 13.33.243.90.80: Flags [S], seq 3466559438, win 64480, options [mss 1240,nop,wscale 8,nop,nop,sackOK], length 0
+01:27:37.822888 IP 13.33.243.90.80 > 100.100.23.24.53887: Flags [S.], seq 3700713573, ack 3466559439, win 65535, options [mss 1240,nop,nop,sackOK,nop,wscale 9], length 0
+01:27:38.042437 IP 100.100.23.24.53890 > 185.15.58.224.443: Flags [S], seq 2806567032, win 64480, options [mss 1240,nop,wscale 8,nop,nop,sackOK], length 0
+01:27:38.118370 IP 185.15.58.224.443 > 100.100.23.24.53890: Flags [S.], seq 4267155257, ack 2806567033, win 42340, options [mss 1240,nop,nop,sackOK,nop,wscale 9], length 0
+01:27:38.266348 IP 100.100.23.24.63273 > 69.109.227.27.4112: Flags [S], seq 1984457988, win 64480, options [mss 1240,nop,wscale 8,nop,nop,sackOK], length 0
+01:27:38.266382 IP 100.100.23.24.63272 > 5.38.203.201.40558: Flags [S], seq 894006890, win 64480, options [mss 1240,nop,wscale 8,nop,nop,sackOK], length 0
+01:27:38.266413 IP 100.100.23.24.63271 > 23.234.111.95.6881: Flags [S], seq 278342009, win 64480, options [mss 1240,nop,wscale 8,nop,nop,sackOK], length 0
+01:27:38.266429 IP 100.100.23.24.63277 > 104.28.157.202.2767: Flags [S], seq 3240056293, win 64480, options [mss 1240,nop,wscale 8,nop,nop,sackOK], length 0
+01:27:38.266444 IP 100.100.23.24.63274 > 87.201.181.98.59491: Flags [S], seq 2641521325, win 64480, options [mss 1240,nop,wscale 8,nop,nop,sackOK], length 0
+01:27:38.621719 IP 100.100.23.24.53893 > 4.163.8.144.443: Flags [S], seq 3964317347, win 64480, options [mss 1240,nop,wscale 8,nop,nop,sackOK], length 0
+01:27:38.844196 IP 4.163.8.144.443 > 100.100.23.24.53893: Flags [S.], seq 1670118412, ack 3964317348, win 65535, options [mss 1240,nop,nop,sackOK,nop,wscale 10], length 0
+20 packets captured
+20 packets received by filter
+0 packets dropped by kernel
+MSS values seen:
+     20 1240
+
+## Three 20 s downloads, with cgroup samples from both containers
+download 1: 866.1 Mbit/s (curl exit 28), CPU vpn-a avg 68.1% peak 105.1%, vpn-b avg 68.3% peak 106.8%; memory vpn-a 389.6 MB, vpn-b 638.6 MB
+download 2: 1075.0 Mbit/s (curl exit 28), CPU vpn-a avg 84.6% peak 110.5%, vpn-b avg 85.3% peak 113.3%; memory vpn-a 391.4 MB, vpn-b 641.8 MB
+download 3: 1354.8 Mbit/s (curl exit 28), CPU vpn-a avg 96.3% peak 110.5%, vpn-b avg 98.9% peak 114.3%; memory vpn-a 391.4 MB, vpn-b 642.0 MB
+median download rate over the three runs: 1075.0 Mbit/s
+exit=0
