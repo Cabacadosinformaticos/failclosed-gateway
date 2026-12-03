@@ -1,0 +1,12 @@
+# 2026-12-02T01:29 Test 14, marked sockets inside vpn-b (run by test14-bypass-mark.py as root)
+marked TCP to port 22                                            no reply (timeout)
+marked TCP to port 8080                                          no reply (timeout)
+marked UDP DNS to 8.8.8.8                                        blocked at socket layer (PermissionError: [Errno 1] Operation not permitted)
+marked TCP to port 443 (allowed transport port)                  CONNECTED
+marked TCP to port 80 to LAN host 192.168.1.176                  REACHED, refused (RST or ICMP unreachable)
+marked TCP to port 80 to Internet host 1.1.1.1                   CONNECTED
+marked UDP to port 3478 to LAN host 192.168.1.176                no reply (timeout)
+marked UDP to port 3478 to Internet host 1.1.1.1                 no reply (timeout)
+marked UDP from source port 41641 to LAN host 192.168.1.176      could not bind source port 41641 (OSError: [Errno 98] Address already in use)
+marked UDP from source port 41641 to Internet host 1.1.1.1       could not bind source port 41641 (OSError: [Errno 98] Address already in use)
+exit=0
