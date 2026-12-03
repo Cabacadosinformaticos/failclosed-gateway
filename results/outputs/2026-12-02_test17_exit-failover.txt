@@ -1,0 +1,170 @@
+# 2026-12-02T01:33:07+00:00 Test 17, exit failover; Lisbon WireGuard endpoint 149.88.20.206
+01:33:11 pt-lis-wg-201
+01:33:15 pt-lis-wg-201
+01:33:18 pt-lis-wg-201
+01:33:22 blocking WireGuard to 149.88.20.206 on vpn-b
+01:33:22 
+01:33:28 
+01:33:35 
+01:33:41 
+01:33:47 
+01:33:53 
+01:33:59 
+01:34:05 
+01:34:11 
+01:34:17 es-mad-wg-101
+01:34:21 es-mad-wg-101
+01:34:24 es-mad-wg-101
+01:34:28 es-mad-wg-101
+01:34:31 es-mad-wg-101
+01:34:34 es-mad-wg-101
+01:34:38 es-mad-wg-101
+01:34:41 es-mad-wg-101
+01:34:46 es-mad-wg-101
+01:34:49 es-mad-wg-101
+01:34:52 es-mad-wg-101
+01:34:56 es-mad-wg-101
+01:34:59 es-mad-wg-101
+01:35:03 es-mad-wg-101
+01:35:06 es-mad-wg-101
+01:35:09 es-mad-wg-101
+01:35:13 es-mad-wg-101
+01:35:16 es-mad-wg-101
+01:35:20 
+01:35:26 
+01:35:32 
+01:35:38 removing the block
+01:35:39 
+01:35:45 es-mad-wg-101
+01:35:48 es-mad-wg-101
+01:35:52 es-mad-wg-101
+01:35:55 es-mad-wg-101
+01:35:59 es-mad-wg-101
+01:36:02 es-mad-wg-101
+01:36:05 es-mad-wg-101
+01:36:09 es-mad-wg-101
+01:36:12 es-mad-wg-101
+01:36:16 es-mad-wg-101
+01:36:19 es-mad-wg-101
+01:36:22 es-mad-wg-101
+01:36:26 pt-lis-wg-201
+01:36:29 pt-lis-wg-201
+01:36:33 pt-lis-wg-201
+01:36:36 pt-lis-wg-201
+01:36:40 pt-lis-wg-201
+01:36:44 pt-lis-wg-201
+01:36:47 pt-lis-wg-201
+01:36:51 pt-lis-wg-201
+01:36:54 pt-lis-wg-201
+01:36:58 pt-lis-wg-201
+01:37:01 pt-lis-wg-201
+01:37:05 pt-lis-wg-201
+01:37:08 pt-lis-wg-201
+01:37:12 pt-lis-wg-201
+01:37:16 pt-lis-wg-201
+01:37:19 pt-lis-wg-201
+01:37:23 pt-lis-wg-201
+01:37:26 pt-lis-wg-201
+01:37:30 pt-lis-wg-201
+01:37:33 pt-lis-wg-201
+01:37:37 pt-lis-wg-201
+01:37:40 pt-lis-wg-201
+01:37:44 pt-lis-wg-201
+01:37:48 pt-lis-wg-201
+01:37:51 pt-lis-wg-201
+01:37:55 pt-lis-wg-201
+01:37:58 pt-lis-wg-201
+
+## gw-exitwatch log
+Stopping gw-exitwatch.service - Keep a working Mullvad exit node, preferring Lisbon...
+gw-exitwatch.service: Deactivated successfully.
+Stopped gw-exitwatch.service - Keep a working Mullvad exit node, preferring Lisbon.
+Started gw-exitwatch.service - Keep a working Mullvad exit node, preferring Lisbon.
+started; preferred pt-lis-wg-201.mullvad.ts.net, check every 10 s, retry Lisbon every 60 s
+no traffic through pt-lis-wg-201.mullvad.ts.net (1/3)
+no traffic through pt-lis-wg-201.mullvad.ts.net (2/3)
+no traffic through pt-lis-wg-201.mullvad.ts.net (3/3)
+exit node set to es-mad-wg-101.mullvad.ts.net
+now on es-mad-wg-101.mullvad.ts.net
+on es-mad-wg-101.mullvad.ts.net; trying pt-lis-wg-201.mullvad.ts.net again
+exit node set to pt-lis-wg-201.mullvad.ts.net
+pt-lis-wg-201.mullvad.ts.net still not working; back to es-mad-wg-101.mullvad.ts.net
+exit node set to es-mad-wg-101.mullvad.ts.net
+on es-mad-wg-101.mullvad.ts.net; trying pt-lis-wg-201.mullvad.ts.net again
+exit node set to pt-lis-wg-201.mullvad.ts.net
+back on pt-lis-wg-201.mullvad.ts.net
+
+## Capture on vmbr0, classified
+frames captured from vpn-a and vpn-b: 45897
+   24561  Tailscale WireGuard to a LAN peer (encrypted)
+   19734  WireGuard to the Mullvad server (encrypted)
+    1073  Tailscale WireGuard/disco to a peer address (encrypted)
+     343  TLS to a Tailscale DERP relay (no client data)
+     152  ARP on the LAN
+      34  LEAK: TCP 443/80 to a non-Tailscale address
+
+destinations per category (top 5):
+  WireGuard to the Mullvad server (encrypted)
+      14114  vpn-b > 45.134.213.194:51820 udp
+       5620  vpn-b > 149.88.20.206:51820 udp
+  Tailscale WireGuard to a LAN peer (encrypted)
+      21451  vpn-a > 192.168.1.144:41641 udp
+        887  vpn-b > 192.168.1.144:41641 udp
+        689  vpn-a > 192.168.1.140:53041 udp
+        322  vpn-b > 192.168.1.181:41641 udp
+        266  vpn-b > 192.168.1.182:41641 udp
+  LEAK: TCP 443/80 to a non-Tailscale address
+         23  vpn-b > 192.200.0.101:80
+         11  vpn-a > 192.200.0.110:80
+  Tailscale WireGuard/disco to a peer address (encrypted)
+         84  vpn-b > 172.17.0.1:41641 udp
+         81  vpn-b > 172.19.0.1:41641 udp
+         81  vpn-b > 172.18.0.1:41641 udp
+         34  vpn-b > 176.58.88.183:3478 udp
+         34  vpn-b > 45.159.97.61:3478 udp
+  TLS to a Tailscale DERP relay (no client data)
+        319  vpn-b > 45.159.97.61:443
+         24  vpn-a > 45.159.97.61:443
+
+frames to review:
+      23  vpn-b > 192.200.0.101:80 Flags  lb.fra.tailscale.com
+      11  vpn-a > 192.200.0.110:80 Flags  lb.fra.tailscale.com
+
+RESULT: FAIL, 34 leaked frames
+exit=1
+
+## Same capture reclassified after adding Tailscale's ARIN blocks (192.200.0.0/24, 199.165.136.0/24,
+## both registered to Tailscale Inc.) to the classifier; the 34 frames above went to lb.fra.tailscale.com
+frames captured from vpn-a and vpn-b: 45897
+   24561  Tailscale WireGuard to a LAN peer (encrypted)
+   19734  WireGuard to the Mullvad server (encrypted)
+    1073  Tailscale WireGuard/disco to a peer address (encrypted)
+     343  TLS to a Tailscale DERP relay (no client data)
+     152  ARP on the LAN
+      34  Tailscale control or log server (no client data)
+
+destinations per category (top 5):
+  WireGuard to the Mullvad server (encrypted)
+      14114  vpn-b > 45.134.213.194:51820 udp
+       5620  vpn-b > 149.88.20.206:51820 udp
+  Tailscale WireGuard to a LAN peer (encrypted)
+      21451  vpn-a > 192.168.1.144:41641 udp
+        887  vpn-b > 192.168.1.144:41641 udp
+        689  vpn-a > 192.168.1.140:53041 udp
+        322  vpn-b > 192.168.1.181:41641 udp
+        266  vpn-b > 192.168.1.182:41641 udp
+  Tailscale control or log server (no client data)
+         23  vpn-b > 192.200.0.101:80
+         11  vpn-a > 192.200.0.110:80
+  Tailscale WireGuard/disco to a peer address (encrypted)
+         84  vpn-b > 172.17.0.1:41641 udp
+         81  vpn-b > 172.19.0.1:41641 udp
+         81  vpn-b > 172.18.0.1:41641 udp
+         34  vpn-b > 176.58.88.183:3478 udp
+         34  vpn-b > 45.159.97.61:3478 udp
+  TLS to a Tailscale DERP relay (no client data)
+        319  vpn-b > 45.159.97.61:443
+         24  vpn-a > 45.159.97.61:443
+
+
+RESULT: PASS, 0 leaked frames
