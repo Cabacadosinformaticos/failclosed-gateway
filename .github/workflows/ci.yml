@@ -21,10 +21,9 @@ jobs:
           set -euo pipefail
           files=()
           add_shell_files() {
-            local f first
+            local f
             while IFS= read -r -d '' f; do
-              first=$(head -n 1 "$f")
-              if [[ $first =~ ^#!.*[ /](bash|sh)([[:space:]]|$) ]]; then
+              if head -n 1 "$f" | grep -qE '^#!.*[ /](bash|sh)([[:space:]]|$)'; then
                 files+=("$f")
               fi
             done < <(find "$@" -type f -print0)
@@ -37,8 +36,7 @@ jobs:
           fi
           if [ -d gateway ]; then
             while IFS= read -r -d '' f; do
-              first=$(head -n 1 "$f")
-              if [[ $first =~ ^#!.*[ /](bash|sh)([[:space:]]|$) ]]; then
+              if head -n 1 "$f" | grep -qE '^#!.*[ /](bash|sh)([[:space:]]|$)'; then
                 files+=("$f")
               fi
             done < <(find gateway -type f -path '*/sbin/*' -print0)
