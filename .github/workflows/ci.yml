@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck nftables
+
+      - name: Shellcheck
+        run: |
+          set -euo pipefail
+          files=()
+          add_shell_files() {
+            local f first
+            while IFS= read -r -d '' f; do
+              first=$(head -n 1 "$f")
+              if [[ $first =~ ^#!.*[ /](bash|sh)([[:space:]]|$) ]]; then
+                files+=("$f")
+              fi
+            done < <(find "$@" -type f -print0)
+          }
+          if [ -d tests ]; then
+            add_shell_files tests
+          fi
+          if [ -d install ]; then
+            add_shell_files install
+          fi
+          if [ -d gateway ]; then
+            while IFS= read -r -d '' f; do
+              first=$(head -n 1 "$f")
+              if [[ $first =~ ^#!.*[ /](bash|sh)([[:space:]]|$) ]]; then
+                files+=("$f")
+              fi
+            done < <(find gateway -type f -path '*/sbin/*' -print0)
+          fi
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "no shell scripts found"
+            exit 0
+          fi
+          printf 'shellcheck: %s\n' "${files[@]}"
+          shellcheck -S warning "${files[@]}"
+
+      - name: Python syntax
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(tests/*.py)
+          if [ -f gateway/ct-311-vpn-b/usr/local/sbin/gw-exitwatch ]; then
+            files+=(gateway/ct-311-vpn-b/usr/local/sbin/gw-exitwatch)
+          fi
+          if [ "${#files[@]}" -gt 0 ]; then
+            python3 -m py_compile "${files[@]}"
+          fi
+
+      - name: Validate nftables files
+        run: |
+          sudo nft -c -f gateway/ct-310-vpn-a/etc/nftables.conf
+          sudo nft -c -f gateway/ct-311-vpn-b/etc/nftables.conf
+
+  firewall:
+    name: Firewall in network namespaces
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nftables iproute2 python3
+
+      - name: Run the kill switch tests
+        run: sudo bash tests/ci/netns-firewall.sh
