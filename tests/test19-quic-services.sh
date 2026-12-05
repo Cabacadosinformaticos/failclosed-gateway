@@ -22,7 +22,8 @@ TMPF=$(mktemp)
 case "$1" in
 start)
   C=$2
-  HEX=$(printf '0x%02x%02x%02x%02x' $(echo $C | tr . ' '))
+  IFS=. read -r o1 o2 o3 o4 <<< "$C"
+  HEX=$(printf '0x%02x%02x%02x%02x' "$o1" "$o2" "$o3" "$o4")
   cat > /tmp/t19.nft <<EOF
 table ip t19 {
     set attempt { type ipv4_addr; size 65535; flags dynamic; counter; }

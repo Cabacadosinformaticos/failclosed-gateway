@@ -19,7 +19,7 @@ use() {
 measure() { python "$(cygpath -w "$DIR/test20-measure.py")" "$1" "$(cygpath -w "$HOSTS")"; }
 
 echo "# $(date -Iseconds) Test 20, comparison of setups"
-for round in 1 2 3; do
+for _ in 1 2 3; do
   use vpn-a;     measure gateway
   use $MULLVAD;  measure mullvad-node
   use "";        measure no-vpn

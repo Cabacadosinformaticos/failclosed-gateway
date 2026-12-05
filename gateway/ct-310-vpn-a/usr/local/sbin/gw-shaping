@@ -11,7 +11,7 @@
 set -e
 
 # tailscaled creates tailscale0; wait for it after a restart.
-for i in $(seq 1 30); do ip link show tailscale0 >/dev/null 2>&1 && break; sleep 1; done
+for _ in $(seq 1 30); do ip link show tailscale0 >/dev/null 2>&1 && break; sleep 1; done
 
 tc qdisc replace dev eth1 root cake unlimited nat dual-srchost memlimit 32mb no-split-gso
 tc qdisc replace dev tailscale0 root cake unlimited nat dual-dsthost memlimit 32mb no-split-gso
