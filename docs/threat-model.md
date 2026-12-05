@@ -1,0 +1,125 @@
+# Threat model
+
+We model the gateway with STRIDE, applied to each component and each trust boundary of the
+[architecture](architecture.md). The main attacker goal is simple: make traffic or DNS of a client
+reach the Internet outside Mullvad. Every control below has a test that tries to break it. Raw results are in
+[`results/`](../results/README.md).
+
+## Assets
+
+| Asset | Why it matters |
+|---|---|
+| Content and destinations of client traffic | What the clients do online. |
+| The public address of the home line | It identifies the household to every site. |
+| DNS queries of the clients | Each query names a site before the visit. |
+| Node keys of `vpn-a` and `vpn-b` | They give access to the tailnet and, on `vpn-b`, to the Mullvad exit. |
+| Administration of the containers and of AdGuard Home | SSH on both, the web interface on `vpn-b`. |
+| Availability of the exit | If it stops, every client loses the Internet. |
+| Records of client activity | We choose to hold none, so there is nothing to protect or hand over. |
+
+## Who may use the gateway
+
+Tailscale authenticates every peer with its node key. `vpn-a` serves any device of the tailnet
+owner's account that is allowed to use exit nodes. We make no further distinction between those
+devices.
+
+## Adversaries
+
+**ISP and local network.** Watches the home line, and the network each client sits on. On the home
+line it should see Tailscale transport and WireGuard to one Mullvad server, and nothing else. The
+host capture shows exactly that: in the leak sweep (test 18), every one of 9 446 frames from the
+two containers is tunnel traffic, Tailscale coordination or an administration reply, and 0 leak. The network where a client sits sees Tailscale's WireGuard to
+`vpn-a`. If that network is hostile, route-based attacks on the client (TunnelVision, TunnelCrack)
+are outside the gateway's reach.
+
+**Websites and trackers.** See the Mullvad address, not the home address (tests 1, 3, 18). They also
+try WebRTC, IPv6 and DNS side channels. The DNS filter blocks 126 of 126 hosts of the turtlecute
+list (test 7). What a filter by name cannot stop remains: first-party trackers, cookies and
+fingerprinting.
+
+**A malicious or compromised client.** It can send anything into `tailscale0` on `vpn-a`. It may try
+the LAN, the transit link, the administration ports, DNS or DoH outside the filter, or all the
+bandwidth. It has no way to set Tailscale's firewall mark, because only a process inside a container can.
+
+**The VPN provider.** Mullvad sees destinations and volumes of one device (`vpn-b`), with every
+client merged behind one address. Tailscale manages the keys, and sees which node connects to
+which Mullvad server unless the node withholds logs. `vpn-b` runs with `--no-logs-no-support`.
+Quad9 sees queries from the Mullvad address.
+
+**Someone with access to the host.** A root user on the Proxmox host reads container memory,
+captures on `vmbr9` and edits files. We assume the host is not compromised. What we can do is keep
+nothing about clients on disk (test 10).
+
+## Trust boundaries
+
+1. Client to `vpn-a`: Tailscale WireGuard over any network.
+2. `vpn-a` and `vpn-b` to the LAN (`eth0`): only Tailscale transport and administration cross it.
+3. `vpn-a` to `vpn-b` over `vmbr9`: plain IPv4. The bridge has no physical port.
+4. `vpn-b` to Mullvad: WireGuard through the add-on.
+5. `vpn-b` to Quad9: DoH, inside the Mullvad tunnel.
+6. Containers to the host: unprivileged LXC with a shared kernel.
+7. Containers to Tailscale's control plane: TLS on 443.
+
+## STRIDE per component
+
+| Component | Threat | Control | Test |
+|---|---|---|---|
+| Client link | S: a device without a node key uses `vpn-a` | Tailscale node keys and WireGuard authentication | none (relies on Tailscale) |
+| Client link | T: hostile network rewrites the client's routes | Out of scope on the gateway. The client needs its own kill switch | none (residual) |
+| `vpn-a` | I: client IPv6 leaves | `prerouting` rejects it with a TCP reset or ICMPv6 admin-prohibited, `forward` repeats it, no IPv6 on `eth0` and `eth1` | 6, 18 |
+| `vpn-a` | I: DNS, DoT or DoH outside AdGuard Home | DNAT of port 53, reject of port 853 and of DoH to 18 listed resolver entries | 3, 9, 18 |
+| `vpn-a` | I: a packet leaves by `eth0` when routing breaks | Blackhole in table 100, link-down routes ignored, forward accepts only `tailscale0` to `eth1` | 4d, 5, 16 |
+| `vpn-a` | I: boot window without rules | nftables loads before the network. `gw-routing` installs the blackhole first | 5 |
+| `vpn-a` | E: client reaches LAN, host or admin ports | Forward policy drop, input accepts only UDP 41641 and SSH from two hosts | 18 (no other LAN frame), 12 pending |
+| `vpn-a` | D: one client takes all bandwidth | CAKE with `dual-srchost` and `dual-dsthost` | 11 |
+| `vpn-a` | D: stalls from MTU 1280 | MSS clamp, client QUIC rejected | 15, 19 |
+| `vpn-a` | T: a reload removes Tailscale's rules | `destroy table` on our tables only | checked after reload, no test number |
+| Transit link | T, I: another party reads or injects | Bridge without physical port, `vpn-b` forwards only from 10.99.0.1 | none (assumption: host not compromised) |
+| `vpn-b` | I: forwarded traffic leaves other than through Mullvad | Forward only to `tailscale0`, output only to `tailscale0` or to `vpn-a`, established flows by interface pair | 4a to 4c, 5, 16, 17, 18 |
+| `vpn-b` | E: a marked socket sends data outside the tunnel | Mark accepted only on UDP source port 41641, TCP 80 and 443, UDP 3478 | 14 |
+| `vpn-b` | D: the Lisbon exit fails | `gw-exitwatch` moves to Madrid, Barcelona or Bordeaux | 17 |
+| AdGuard Home | I: query history exposed | No query log, no statistics, volatile journal, log filters, no swap | 10 |
+| AdGuard Home | I: upstream queries bypass the tunnel | `vpn-b` sends its own traffic only through `tailscale0` | 3, 18 |
+| AdGuard Home | T: a list changes or breaks services | Lists fetched over HTTPS from fixed sources, coverage re-measured | 7, 8 |
+| AdGuard Home | E: a client reaches the web interface | Port 3000 accepted only from two LAN hosts, not on `eth1` or `tailscale0` | 12 pending |
+| Mullvad and Tailscale | I: provider sees client activity | One device behind the add-on, no client identity, no client logs | none (trust) |
+| Containers | E: escape to the host | Unprivileged LXC | none (residual) |
+
+The `vpn-a` forward chain also rejects UDP 443 from clients. Test 19 gives the reason: the tunnel
+carries 1 280-byte packets and one CDN sends larger QUIC datagrams.
+
+## Attack tree for the main goal
+
+The goal "client traffic or DNS leaves outside Mullvad" has four first-level branches: IPv6 (rejected
+in two chains, tests 6 and 18), DNS (redirect, blocks, upstream only in the tunnel, tests 3, 9 and
+18), tunnel failure or boot (two firewalls that drop by default, tests 4, 5, 16, 17 and 18) and the
+client's own routing (not in the gateway's control, so residual).
+
+## Residual risks
+
+**DoH by IP to an unlisted resolver.** The block list holds 18 entries. A client that sends DoH to a
+resolver outside it avoids the filter. In test 9, AliDNS at 223.5.5.5 answered with HTTP 200. The
+query still leaves through Mullvad. It is not a leak of the home address, only a bypass of the
+filtering. Clients that use HTTP/3 for DoH are stopped by the QUIC reject.
+
+**Tailscale's firewall mark reaches TCP 443.** A process in a container that can set mark
+0x80000 reaches any host on TCP 443 outside the tunnel, because Tailscale's control traffic needs
+it. In test 14, TCP 22, TCP 8080 and UDP 53 stayed blocked and TCP 443 connected. Setting the mark
+needs privileges inside the container. We could narrow the rule with a set of Tailscale's control
+and relay addresses that follows the DERP map. We have not done that.
+
+**Clients need their own kill switch.** The gateway protects traffic that reaches `vpn-a`. When a
+client is not connected to the tailnet, or turns the exit node off, its traffic leaves by its own
+network. On Android the options "Always-on VPN" and "Block connections without VPN" cover this.
+
+**Trust in Tailscale and Mullvad.** Tailscale's coordination server distributes the keys, including
+those of the Mullvad exit nodes, and could add a node to the tailnet. Mullvad sees the destinations
+of everything that leaves. We reduce what each learns about clients. We do not remove them from the
+chain. Two further points: the add-on is beta, and the terms limit its use. Tailscale's limit the service
+to personal or internal use, and Mullvad's forbid using it to offer a similar service. The gateway
+serves only our own devices, but the terms do not describe one device that carries several clients.
+
+**Other residuals.** The transit link is not encrypted, so the host sees it. The containers share
+the host's kernel. Node keys expire unless expiry is disabled in the admin console, which would
+stop the gateway. On start-up `vpn-b` contacts `log.tailscale.com` (12 frames in test 18, no
+upload while running).
