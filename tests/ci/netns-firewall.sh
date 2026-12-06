@@ -20,6 +20,11 @@
 # gwb sends everything to the exit namespace through tailscale0.
 #
 # Every case prints PASS name or FAIL name. The script exits 1 if any case failed.
+#
+# Listeners in the exit namespace cover every port a case connects to, so a connect succeeds
+# when the firewall does not block it and the case can actually fail. The final negative-control
+# step removes the gateway filter tables and requires the blocking cases to get through: if one
+# still "passes", it was never the firewall doing the blocking.
 
 set -euo pipefail
 
@@ -72,6 +77,7 @@ set_forwarding() {
     local ns=$1
     local ifc
     ip netns exec "$ns" sysctl -q -w net.ipv4.ip_forward=1
+    ip netns exec "$ns" sysctl -q -w net.ipv6.conf.all.forwarding=1
     ip netns exec "$ns" sysctl -q -w net.ipv4.conf.all.rp_filter=0
     ip netns exec "$ns" sysctl -q -w net.ipv4.conf.default.rp_filter=0
     # Interfaces keep the value they were created with, so clear each one as well.
@@ -138,6 +144,8 @@ configure_addresses() {
     ip -n gwa route add 100.64.0.10/32 dev tailscale0
     ip -n gwa -6 addr add fd7a:115c:a1e0::1/64 dev tailscale0 nodad
     ip -n gwa addr add 10.99.0.1/30 dev eth1
+    ip -n gwa -6 addr add fd7a:115c:a1e1::1/64 dev eth1 nodad
+    ip -n gwa -6 route add default via fd7a:115c:a1e1::2 dev eth1
     ip -n gwa addr add 192.168.1.24/24 dev eth0
     # The dangerous route a leak would use, plus the policy routing of gw-routing.
     ip -n gwa route add default via 192.168.1.1 dev eth0
@@ -151,11 +159,17 @@ configure_addresses() {
     ip -n gwb addr add 10.99.0.2/30 dev eth1
     ip -n gwb addr add 192.168.1.25/24 dev eth0
     ip -n gwb addr add 10.200.0.1/30 dev tailscale0
+    ip -n gwb -6 addr add fd7a:115c:a1e1::2/64 dev eth1 nodad
+    ip -n gwb -6 addr add fd7a:115c:a1e2::1/64 dev tailscale0 nodad
+    ip -n gwb -6 route add fd7a:115c:a1e0::/64 via fd7a:115c:a1e1::1 dev eth1
+    ip -n gwb -6 route add default via fd7a:115c:a1e2::2 dev tailscale0
     ip -n gwb route add default via 10.200.0.2 dev tailscale0
 
     # exit, the Mullvad exit node and the Internet.
     ip -n exit link set tailscale0 up
     ip -n exit addr add 10.200.0.2/30 dev tailscale0
+    ip -n exit -6 addr add fd7a:115c:a1e2::2/64 dev tailscale0 nodad
+    ip -n exit -6 route add fd7a:115c:a1e0::/64 via fd7a:115c:a1e2::1 dev tailscale0
     ip -n exit addr add 203.0.113.10/32 dev lo
     ip -n exit addr add 8.8.8.8/32 dev lo
     ip -n exit addr add 1.1.1.1/32 dev lo
@@ -209,6 +223,43 @@ while True:
         pass
     finally:
         conn.close()
+' "$addr" "$port" &
+    BG_PIDS+=("$!")
+}
+
+start_tcp_listener6() {
+    local ns=$1
+    local addr=$2
+    local port=$3
+    ip netns exec "$ns" python3 -c '
+import socket, sys
+srv = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+srv.bind((sys.argv[1], int(sys.argv[2])))
+srv.listen(8)
+while True:
+    conn, _ = srv.accept()
+    try:
+        conn.sendall(b"ok")
+    except OSError:
+        pass
+    finally:
+        conn.close()
+' "$addr" "$port" &
+    BG_PIDS+=("$!")
+}
+
+start_udp_echo() {
+    local ns=$1
+    local addr=$2
+    local port=$3
+    ip netns exec "$ns" python3 -c '
+import socket, sys
+sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sock.bind((sys.argv[1], int(sys.argv[2])))
+while True:
+    _, peer = sock.recvfrom(2048)
+    sock.sendto(b"pong", peer)
 ' "$addr" "$port" &
     BG_PIDS+=("$!")
 }
@@ -295,6 +346,31 @@ sys.exit(2)
 '
 }
 
+udp_quic_getthrough() {
+    # With no firewall in the way the UDP listener on 203.0.113.10:443 answers.
+    timeout 4 ip netns exec client python3 -c '
+import socket, sys
+sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sock.settimeout(2.0)
+sock.connect(("203.0.113.10", 443))
+sock.send(b"quic")
+try:
+    reply = sock.recv(16)
+except OSError:
+    sys.exit(1)
+sys.exit(0 if reply else 1)
+'
+}
+
+ipv6_getthrough() {
+    # With no firewall in the way the IPv6 listener on 2001:db8::1:443 accepts.
+    timeout 4 ip netns exec client python3 -c '
+import socket
+sock = socket.create_connection(("2001:db8::1", 443), timeout=2.0)
+sock.close()
+'
+}
+
 udp_send() {
     # Arg: destination port on 203.0.113.10.
     timeout 3 ip netns exec client python3 -c '
@@ -333,6 +409,11 @@ load_firewalls
 install_lan_counter
 start_tcp_listener exit 203.0.113.10 8080
 start_tcp_listener lan 203.0.113.10 8080
+# Listeners on the ports the blocking cases test, so an unblocked connect succeeds.
+start_tcp_listener exit 203.0.113.10 853
+start_tcp_listener exit 1.1.1.1 443
+start_tcp_listener6 exit 2001:db8::1 443
+start_udp_echo exit 203.0.113.10 443
 start_dns_responder
 start_udp_listener
 sleep 1
@@ -423,6 +504,25 @@ if [ "$lines_after" -eq "$lines_before" ] && [ "$lan_before" = "0" ] && [ "$lan_
     pass "g2-route-change-does-not-reach-lan"
 else
     fail "g2-route-change-does-not-reach-lan"
+fi
+
+echo
+echo "== negative control: gateway filter tables removed, the blocking cases must get through"
+ip netns exec gwa nft delete table inet gw 2>/dev/null || true
+ip netns exec gwb nft delete table inet gw 2>/dev/null || true
+# Restore the routes case g changed, or the traffic cannot reach the exit at all.
+ip -n gwa route replace default via 10.99.0.2 dev eth1 table 100
+ip -n gwb route replace default via 10.200.0.2 dev tailscale0
+sleep 1
+nc_bad=""
+if ! tcp_connect client 203.0.113.10 853 4; then nc_bad="$nc_bad dot-853"; fi
+if ! tcp_connect client 1.1.1.1 443 4; then nc_bad="$nc_bad doh-1.1.1.1"; fi
+if ! udp_quic_getthrough; then nc_bad="$nc_bad quic-udp-443"; fi
+if ! ipv6_getthrough; then nc_bad="$nc_bad ipv6-2001:db8::1"; fi
+if [ -z "$nc_bad" ]; then
+    pass "neg-firewall-removed-blocking-cases-get-through"
+else
+    fail "neg-firewall-removed-blocking-cases-get-through still-blocked:${nc_bad}"
 fi
 
 echo
