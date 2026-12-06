@@ -2,7 +2,8 @@
 
 We model the gateway with STRIDE, applied to each component and each trust boundary of the
 [architecture](architecture.md). The main attacker goal is simple: make traffic or DNS of a client
-reach the Internet outside Mullvad. Every control below has a test that tries to break it. Raw results are in
+reach the Internet outside Mullvad. Every control below has a test that tries to break it, listed
+in [testing methodology](testing-methodology.md). Raw results are in
 [`results/`](../results/README.md).
 
 ## Assets

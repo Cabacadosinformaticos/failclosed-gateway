@@ -1,7 +1,9 @@
 # Architecture
 
 This page describes how the gateway is built and how a packet crosses it. The overview and the
-test summary are in the [README](../README.md).
+test summary are in the [README](../README.md). Why we chose each piece is in
+[design decisions](design-decisions.md), and what we defend against is in the
+[threat model](threat-model.md).
 
 ## Components
 
@@ -150,3 +152,4 @@ and 0 of 8 973 captured frames went to the page's addresses.
 | `vpn-a` down | Clients cannot reach their exit node. `vpn-b` is unaffected. | Not tested. |
 
 In every tested case the capture on the host bridge shows 0 plain packets from either container.
+The tests and their scripts are described in [testing methodology](testing-methodology.md).
