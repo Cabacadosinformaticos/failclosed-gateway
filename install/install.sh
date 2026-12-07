@@ -98,8 +98,8 @@ push_tree() { # vmid, repository-relative dir, optional relative file to skip
 
 wait_for_ct() { # vmid: wait until init has configured eth0
     $DRY_RUN && return 0
-    local i
-    for i in $(seq 1 60); do
+    local _
+    for _ in $(seq 1 60); do
         pct exec "$1" -- sh -c 'ip -4 addr show dev eth0 | grep -q "inet "' >/dev/null 2>&1 &&
             return 0
         sleep 2
@@ -213,7 +213,7 @@ $DRY_RUN && warn "dry run: no host, container or network change will be made"
 BRIDGE_STANZA=$(printf 'auto %s\niface %s inet manual\n\tbridge-ports none\n\tbridge-stp off\n\tbridge-fd 0' \
     "$TRANSIT_BRIDGE" "$TRANSIT_BRIDGE")
 
-if grep -qE "^iface[[:space:]]+$TRANSIT_BRIDGE[[:space:]]" /etc/network/interfaces 2>/dev/null; then
+if grep -qE "^iface[[:space:]]+${TRANSIT_BRIDGE}[[:space:]]" /etc/network/interfaces 2>/dev/null; then
     ok "$TRANSIT_BRIDGE is already configured in /etc/network/interfaces"
 else
     msg "Host networking change, to be appended to /etc/network/interfaces:"
