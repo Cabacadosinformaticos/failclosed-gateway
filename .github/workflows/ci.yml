@@ -64,6 +64,7 @@ jobs:
         run: |
           sudo nft -c -f gateway/ct-310-vpn-a/etc/nftables.conf
           sudo nft -c -f gateway/ct-311-vpn-b/etc/nftables.conf
+          sudo nft -c -f gateway/variants/wireguard/ct-311-vpn-b/etc/nftables.conf
 
   firewall:
     name: Firewall in network namespaces
@@ -79,3 +80,6 @@ jobs:
 
       - name: Run the kill switch tests
         run: sudo bash tests/ci/netns-firewall.sh
+
+      - name: Run the WireGuard variant kill switch tests
+        run: sudo bash tests/ci/netns-firewall-wireguard.sh
