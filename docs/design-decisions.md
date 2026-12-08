@@ -22,7 +22,7 @@ directly on the laptop (test 20).
 ## 2. The Tailscale Mullvad add-on as egress
 
 **Context.** `vpn-b` needs a Mullvad exit. A standalone account with a WireGuard configuration is
-the alternative. Whether the add-on carries traffic that a
+the alternative (see [VPN providers](vpn-providers.md)). Whether the add-on carries traffic that a
 node forwards for others is not documented.
 
 **Decision.** We use the add-on and tested the forwarding first.
