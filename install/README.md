@@ -11,7 +11,7 @@ exit node on a client. Those need the Tailscale admin console and are listed bel
 ## Requirements
 
 - Proxmox VE 9, root on the host.
-- A checkout of this repository on the host.
+- `curl` and `tar` for the one-line install, or a checkout of this repository on the host.
 - An active storage with `vztmpl` content for the Debian 13 template (detected automatically,
   usually `local`) and an active storage for the 8 GiB root filesystems (`--storage`, default
   `local-lvm`). The script validates both with `pvesm status`.
@@ -22,36 +22,44 @@ exit node on a client. Those need the Tailscale admin console and are listed bel
 
 The reference values assume a `192.168.1.0/24` LAN, VLAN-free `vmbr0`, and a router at
 `192.168.1.1`. The script refuses addresses outside `192.168.1.0/24` unless
-`--force-network` is given. `gateway/ct-310-vpn-a/usr/local/sbin/gw-routing`, both
-`etc/nftables.conf` files and the `ADMIN_HOSTS` set (default `192.168.1.176` and
-`192.168.1.200`) assume that network, so edit them before using `--force-network`.
+`--force-network` is given. `gateway/ct-310-vpn-a/usr/local/sbin/gw-routing` and both
+`etc/nftables.conf` files assume that network, so edit them before using `--force-network`.
+The pushed `ADMIN_HOSTS` set is generated from the host's own LAN address and `--admin-host`,
+so it follows the chosen LAN automatically.
 
 ## Quick start
+
+One line, like the Proxmox community scripts. It downloads the repository tarball at the latest
+release tag (or `main` when there is no release) into a temporary directory and runs the
+installer from there:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Cabacadosinformaticos/failclosed-gateway/main/install/bootstrap.sh)"
+```
+
+Preview the same one line without changing anything (add `sudo` for the read-only host probes):
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Cabacadosinformaticos/failclosed-gateway/main/install/bootstrap.sh)" _ --dry-run
+```
+
+Set `GW_REF` to install another tag or branch:
+
+```bash
+GW_REF=v1.2.0 bash -c "$(curl -fsSL https://raw.githubusercontent.com/Cabacadosinformaticos/failclosed-gateway/main/install/bootstrap.sh)"
+```
+
+Or clone the repository and run the installer from the checkout:
 
 ```bash
 git clone https://github.com/Cabacadosinformaticos/failclosed-gateway.git
 sudo bash failclosed-gateway/install/install.sh
 ```
 
-Or as one line:
+Unattended run with the reference values: add `--yes` to any of the commands above.
 
-```bash
-git clone https://github.com/Cabacadosinformaticos/failclosed-gateway.git && sudo bash failclosed-gateway/install/install.sh
-```
-
-Preview without changing anything:
-
-```bash
-sudo bash install/install.sh --dry-run
-```
-
-Unattended run with the reference values:
-
-```bash
-sudo bash install/install.sh --yes
-```
-
-The script is meant to be run from the checkout, not copied to another directory.
+The bootstrap needs only `curl` and `tar`. The temp directory is removed on success; when the
+install fails it is kept and printed so the logs and files can be inspected.
 
 ## Options
 
@@ -65,16 +73,24 @@ The script is meant to be run from the checkout, not copied to another directory
 | `--lan-bridge NAME` | `vmbr0` | existing LAN bridge |
 | `--transit-bridge NAME` | `vmbr9` | empty bridge created between the containers |
 | `--storage NAME` | `local-lvm` | rootfs storage |
+| `--admin-host IP` | host LAN address | also allow administration from `IP`; repeatable |
+| `--allow-unverified` | off | install AdGuard Home even when no release checksum can be verified |
 | `--force-network` | off | allow addresses outside `192.168.1.0/24` (edit `gateway/` first) |
 | `--yes` | off | no confirmation prompts |
-| `--dry-run` | off | print every command, change nothing |
+| `--dry-run` | off | print every command, change nothing (no root or `pveversion` needed) |
 | `-h`, `--help` | | usage |
 
 The LAN prefix is fixed at `/24` and the transit addresses stay `10.99.0.1/30` and
 `10.99.0.2/30`, matching the firewall, routing and AdGuard files in `gateway/`.
 
-`--dry-run` still runs the read-only probes (`id`, `pveversion`, `ping`, `pvesm`, `pveam`) so
-the preflight report matches a real run, but it changes nothing.
+The `ADMIN_HOSTS` set in both pushed `/etc/nftables.conf` files is rewritten for this host: it
+always contains the first IPv4 address of the LAN bridge, plus every `--admin-host` address.
+The repository files keep the reference set.
+
+`--dry-run` still runs the read-only probes (`ping`, `pvesm`, `pveam`, `ip`) so the preflight
+report matches a real run, but it changes nothing. It skips the root and `pveversion` checks,
+so it also works off a Proxmox host. Add `--allow-unverified` to preview an unsigned AdGuard
+Home install.
 
 ## What the script does
 
@@ -86,7 +102,8 @@ the preflight report matches a real run, but it changes nothing.
 3. Adds the empty transit bridge to `/etc/network/interfaces` (or finds it in
    `/etc/network/interfaces.d/`), after backing up the file, showing the stanza, asking again,
    and syntax checking with `ifreload -s -a` before `ifreload -a`. A bridge already used by a
-   guest is refused; pass a free `--transit-bridge`.
+   guest is refused; pass a free `--transit-bridge`. An existing stanza is reused only when it
+   has `bridge-ports none` and no address.
 4. Installs `gateway/host/**` on the host, backing up overwritten files, and enables the fstrim
    timer. The units keep the `gw-fstrim` name, or become `gw-fstrim-<A>-<B>` when another
    `gw-fstrim.service` with different ids already exists.
@@ -105,7 +122,8 @@ the preflight report matches a real run, but it changes nothing.
    `REPLACE_WITH_BCRYPT_HASH` placeholder becomes a bcrypt hash of a random password, and the
    password is written to `/root/adguard-admin.txt` (mode 600) inside vpn-b. It is never
    printed by the script. The AdGuard Home tarball is verified when the release publishes a
-   checksum; otherwise its SHA-256 is printed for comparison.
+   checksum. When none can be verified the install aborts, unless `--allow-unverified` is
+   given; the SHA-256 is printed either way.
 10. Applies only `/etc/sysctl.d/60-gateway.conf`, installs the AdGuard Home service, and
     enables `nftables` and `udp-gro-forwarding` in both containers, `gw-routing` and
     `gw-shaping` on vpn-a, `AdGuardHome` and `gw-exitwatch` on vpn-b, and the fstrim timer on
@@ -130,7 +148,7 @@ they use the Tailscale admin console and a Mullvad account.
    exit node and start the watcher:
 
    ```bash
-   pct exec 311 -- tailscale up
+   pct exec 311 -- /usr/local/sbin/gw-first-login
    # in the admin console: enable the Mullvad add-on for vpn-b
    pct exec 311 -- tailscale set --exit-node=pt-lis-wg-201.mullvad.ts.net --exit-node-allow-lan-access=true
    pct exec 311 -- systemctl restart gw-exitwatch
@@ -161,21 +179,23 @@ they use the Tailscale admin console and a Mullvad account.
 The first `tailscale up` on vpn-b may need DNS outside the tunnel. The vpn-b firewall only lets
 marked Tailscale transport, replies over the transit link and administration leave the container,
 so the control plane hostname cannot be resolved through AdGuard Home before an exit node exists.
-If the login hangs, delete the gateway tables on vpn-b, complete the login and the Mullvad add-on
-steps, then load the firewall again:
+`gw-first-login`, installed at `/usr/local/sbin/gw-first-login` inside vpn-b, handles this
+without ever removing the kill switch:
 
 ```bash
-pct exec 311 -- nft delete table inet gw
-pct exec 311 -- nft delete table ip gw_nat
-pct exec 311 -- tailscale up
-# enable the Mullvad add-on and select the exit node
-pct exec 311 -- systemctl restart nftables
+pct exec 311 -- /usr/local/sbin/gw-first-login
+# arguments are passed to tailscale up, for example:
+pct exec 311 -- /usr/local/sbin/gw-first-login --advertise-exit-node
 ```
 
-Stopping `nftables.service` is not enough: the Debian unit has no `ExecStop`, so the rules stay
-loaded. Deleting the two tables removes only this project's rules, not the tables Tailscale
-creates. `nftables` stays enabled, so the fail-closed behaviour returns after the next boot in
-any case.
+It inserts a temporary rule at the top of vpn-b's `inet gw` output chain that allows UDP and TCP
+port 53 to the LAN gateway only, runs `tailscale up` with the arguments given, and restores
+`/etc/nftables.conf` on exit with `systemctl restart nftables`, whether the login succeeded or
+failed. The LAN gateway is taken from the default route; set `GW_LAN_GATEWAY` to override it.
+To remove the temporary rule by hand, run `pct exec 311 -- systemctl restart nftables`.
+
+Tailscaled and `gw-routing` now require `nftables.service`, so forwarding never starts before
+the firewall is loaded at boot.
 
 ## AdGuard Home
 
@@ -187,23 +207,30 @@ pct exec 311 -- cat /root/adguard-admin.txt
 ```
 
 The admin API on port 3000 answers only from the `ADMIN_HOSTS` set in vpn-b's
-`/etc/nftables.conf` (repository copy: `gateway/ct-311-vpn-b/etc/nftables.conf`), by default
-`192.168.1.176` and `192.168.1.200`. Add your workstation to that set inside vpn-b, then run
-`pct exec 311 -- systemctl restart nftables`.
+`/etc/nftables.conf`. The installer rewrites that set in the pushed copy: it contains the first
+IPv4 address of the LAN bridge (the Proxmox host) plus every `--admin-host` address. Add more
+addresses with `--admin-host`, or edit the set inside vpn-b and run
+`pct exec 311 -- systemctl restart nftables`. The repository copy keeps the reference values.
 
 The installer verifies the AdGuard Home tarball against the release checksum file when one is
-published (`.sha256` next to the tarball, otherwise `checksums.txt`). If neither exists, it
-prints the tarball's SHA-256 so you can compare it with the release page.
+published (`.sha256` next to the tarball, otherwise `checksums.txt`). When no checksum can be
+verified it aborts and prints the tarball's SHA-256; pass `--allow-unverified` to install anyway
+after comparing that hash with the release page.
 
 ## Re-running and idempotency
 
 - An existing transit bridge stanza (in `/etc/network/interfaces` or `interfaces.d`) and an
-  existing Debian 13 template are reused. The bridge is reused only when no LXC or VM uses it.
+  existing Debian 13 template are reused. The bridge is reused only when no LXC or VM uses it
+  and its stanza has `bridge-ports none` with no address; otherwise the script refuses.
 - Host files are backed up before they are overwritten. An existing `gw-fstrim.service` with
   other ids triggers `gw-fstrim-<A>-<B>.service` and `.timer` instead of an overwrite.
 - The script refuses to continue if either container id already exists as an LXC or VM, or if
   an address is already present in a container config. Remove the containers first to rebuild
-  them; the error trap prints the cleanup commands.
+  them; the exit trap prints the cleanup commands.
+- On any failure after the transit bridge stanza was appended, the exit trap restores
+  `/etc/network/interfaces` from the backup and reloads networking with `ifreload -a`. It also
+  lists the host files this run installed (`tun.conf`, the fstrim units, `gateway/host/**`) so
+  they can be removed before a retry. A failing `die` path prints the same hint.
 
 ## Notes and limits
 

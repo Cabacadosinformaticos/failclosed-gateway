@@ -15,7 +15,12 @@ STORAGE=local-lvm
 ASSUME_YES=false
 DRY_RUN=false
 FORCE_NETWORK=false
+ALLOW_UNVERIFIED=false
 CURRENT_STEP="preflight"
+ADMIN_HOSTS_EXTRA=()
+INSTALLED_HOST_FILES=()
+BRIDGE_BACKUP=""
+BRIDGE_ADDED=false
 
 REPO_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 TEMPLATE=""
@@ -28,13 +33,20 @@ ok() { printf '[ok] %s\n' "$*"; }
 warn() { printf '[warn] %s\n' "$*"; }
 die() { printf '[error] %s\n' "$*" >&2; exit 1; }
 
-# Unexpected failures leave a half-built deployment behind. Print the step and the exact
-# commands that remove the containers this run created, so a retry starts from a clean host.
-on_error() {
+# Unexpected failures leave a half-built deployment behind. On any non-zero exit, including
+# the explicit die paths, print the step, undo the bridge stanza if this run appended it, and
+# list the host files and containers a retry has to clean up.
+on_exit() {
     local status=$?
-    printf '[error] failed during: %s (exit %d)\n' "$CURRENT_STEP" "$status" >&2
-    if $DRY_RUN; then
+    if [ "$status" -eq 0 ] || $DRY_RUN; then
         return 0
+    fi
+    printf '[error] failed during: %s (exit %d)\n' "$CURRENT_STEP" "$status" >&2
+    if $BRIDGE_ADDED && [ -n "$BRIDGE_BACKUP" ] && [ -e "$BRIDGE_BACKUP" ]; then
+        printf '[error] restoring /etc/network/interfaces from %s\n' "$BRIDGE_BACKUP" >&2
+        cp -a "$BRIDGE_BACKUP" /etc/network/interfaces ||
+            printf '[error] could not restore /etc/network/interfaces from %s\n' "$BRIDGE_BACKUP" >&2
+        ifreload -a || printf '[error] ifreload -a failed after restoring the interfaces file\n' >&2
     fi
     local id
     for id in "$CT_A" "$CT_B"; do
@@ -43,9 +55,13 @@ on_error() {
                 "$id" "$id" "$id" >&2
         fi
     done
+    if [ "${#INSTALLED_HOST_FILES[@]}" -gt 0 ]; then
+        printf '[error] host files installed by this run:\n' >&2
+        printf '          %s\n' "${INSTALLED_HOST_FILES[@]}" >&2
+    fi
     return 0
 }
-trap on_error ERR
+trap on_exit EXIT
 
 confirm() { # prompt text; returns 1 on no
     if $ASSUME_YES || $DRY_RUN; then
@@ -139,9 +155,14 @@ Usage: bash install/install.sh [options]
   --lan-bridge NAME    LAN bridge (default $LAN_BRIDGE)
   --transit-bridge NAME  empty bridge between the containers (default $TRANSIT_BRIDGE)
   --storage NAME       storage for the container root filesystems (default $STORAGE)
+  --admin-host IP      also allow AdGuard admin access from IP (repeatable); the
+                       host's own LAN address is always allowed
+  --allow-unverified   install AdGuard Home even when no release checksum can be
+                       verified (the SHA-256 is still printed)
   --force-network      allow addresses outside 192.168.1.0/24 (edit gateway/ first)
   --yes                do not ask for confirmation
-  --dry-run            print every command and change nothing
+  --dry-run            print every command and change nothing; also skips the root
+                       and pveversion checks
   -h, --help           show this help
 EOF
 }
@@ -160,6 +181,8 @@ while [ $# -gt 0 ]; do
         --lan-bridge) need_value "$1" $#; LAN_BRIDGE=$2; shift 2 ;;
         --transit-bridge) need_value "$1" $#; TRANSIT_BRIDGE=$2; shift 2 ;;
         --storage) need_value "$1" $#; STORAGE=$2; shift 2 ;;
+        --admin-host) need_value "$1" $#; ADMIN_HOSTS_EXTRA+=("$2"); shift 2 ;;
+        --allow-unverified) ALLOW_UNVERIFIED=true; shift ;;
         --force-network) FORCE_NETWORK=true; shift ;;
         --yes) ASSUME_YES=true; shift ;;
         --dry-run) DRY_RUN=true; shift ;;
@@ -219,10 +242,30 @@ bridge_defined() { # bridge name: in the main file or in an interfaces.d snippet
     return 1
 }
 
+bridge_stanza_file() { # bridge name: file that holds its iface stanza
+    local bridge=$1 f
+    if grep -qE "^iface[[:space:]]+${bridge}[[:space:]]" /etc/network/interfaces 2>/dev/null; then
+        printf '%s\n' /etc/network/interfaces
+        return 0
+    fi
+    for f in /etc/network/interfaces.d/*; do
+        [ -e "$f" ] || continue
+        if grep -qE "^iface[[:space:]]+${bridge}[[:space:]]" "$f" 2>/dev/null; then
+            printf '%s\n' "$f"
+            return 0
+        fi
+    done
+    return 1
+}
+
 CURRENT_STEP="preflight checks"
-[ "$(id -u)" -eq 0 ] || die "run as root on the Proxmox VE host"
-command -v pveversion >/dev/null 2>&1 || die "pveversion not found: this is not a Proxmox VE host"
-pveversion >/dev/null 2>&1 || die "pveversion failed: this is not a Proxmox VE host"
+if $DRY_RUN; then
+    msg "dry run: skipping the root and pveversion host checks"
+else
+    [ "$(id -u)" -eq 0 ] || die "run as root on the Proxmox VE host"
+    command -v pveversion >/dev/null 2>&1 || die "pveversion not found: this is not a Proxmox VE host"
+    pveversion >/dev/null 2>&1 || die "pveversion failed: this is not a Proxmox VE host"
+fi
 
 [[ $CT_A =~ ^[0-9]+$ ]] && [ "$CT_A" -ge 100 ] || die "--ct-a must be a container id of 100 or more"
 [[ $CT_B =~ ^[0-9]+$ ]] && [ "$CT_B" -ge 100 ] || die "--ct-b must be a container id of 100 or more"
@@ -230,9 +273,25 @@ pveversion >/dev/null 2>&1 || die "pveversion failed: this is not a Proxmox VE h
 for ip in "$IP_A" "$IP_B" "$GATEWAY"; do
     ipv4_valid "$ip" || die "not a valid IPv4 address: $ip"
 done
+for ip in "${ADMIN_HOSTS_EXTRA[@]}"; do
+    ipv4_valid "$ip" || die "not a valid --admin-host address: $ip"
+done
 [ "$IP_A" != "$IP_B" ] || die "--ip-a and --ip-b must differ"
 [ "$LAN_BRIDGE" != "$TRANSIT_BRIDGE" ] || die "the LAN and transit bridges must differ"
 ip link show "$LAN_BRIDGE" >/dev/null 2>&1 || die "LAN bridge $LAN_BRIDGE does not exist"
+
+# The host's own address on the LAN bridge is the first address the firewall admits for
+# administration. Extra addresses come from --admin-host.
+HOST_LAN_IP=$(ip -4 -o addr show dev "$LAN_BRIDGE" 2>/dev/null |
+    awk 'NR == 1 { sub(/\/.*/, "", $4); print $4 }')
+[ -n "$HOST_LAN_IP" ] || die "no IPv4 address found on $LAN_BRIDGE"
+ADMIN_HOSTS_NFT="$HOST_LAN_IP"
+for ip in "${ADMIN_HOSTS_EXTRA[@]}"; do
+    case ", $ADMIN_HOSTS_NFT," in
+        *", $ip,"*) ;;
+        *) ADMIN_HOSTS_NFT="$ADMIN_HOSTS_NFT, $ip" ;;
+    esac
+done
 
 # gateway/ hardcodes a 192.168.1.0/24 LAN. Require an explicit opt-in after editing it.
 if ! $FORCE_NETWORK; then
@@ -296,6 +355,7 @@ msg "  unprivileged, nesting=1, /dev/net/tun, nameservers 10.99.0.2 and 127.0.0.
 msg "  vpn-a services nftables, udp-gro-forwarding, gw-routing, gw-shaping"
 msg "  vpn-b services nftables, udp-gro-forwarding, AdGuardHome, gw-exitwatch (enabled, not started)"
 msg "  host $TRANSIT_BRIDGE bridge stanza, gateway/host files, the fstrim timer"
+msg "  firewall administration from $ADMIN_HOSTS_NFT (host $LAN_BRIDGE address plus --admin-host)"
 msg "  packages nftables, curl, ca-certificates, ethtool, unattended-upgrades, tailscale,"
 msg "           plus python3-minimal, apache2-utils and AdGuard Home on vpn-b"
 msg "=================================================================="
@@ -311,7 +371,22 @@ BRIDGE_STANZA=$(printf 'auto %s\niface %s inet manual\n\tbridge-ports none\n\tbr
     "$TRANSIT_BRIDGE" "$TRANSIT_BRIDGE")
 
 if bridge_defined "$TRANSIT_BRIDGE"; then
-    ok "$TRANSIT_BRIDGE is already configured"
+    # An existing bridge is reused only when it is empty and addressless. A bridge with
+    # ports or an address would put other traffic in the middle of the tunnel path.
+    IFACE_FILE=$(bridge_stanza_file "$TRANSIT_BRIDGE" || true)
+    [ -n "$IFACE_FILE" ] || die "$TRANSIT_BRIDGE is defined but its stanza was not found"
+    STANZA=$(awk -v dev="$TRANSIT_BRIDGE" '
+        /^iface[[:space:]]/ { inblock = ($1 == "iface" && $2 == dev) }
+        inblock { print }
+    ' "$IFACE_FILE")
+    case $STANZA in
+        *"bridge-ports none"*) ;;
+        *) die "$TRANSIT_BRIDGE in $IFACE_FILE lacks 'bridge-ports none'; make it an empty bridge or pass another --transit-bridge" ;;
+    esac
+    if printf '%s\n' "$STANZA" | grep -qE '^[[:space:]]*address[[:space:]]'; then
+        die "$TRANSIT_BRIDGE in $IFACE_FILE has an address; the transit bridge must have none"
+    fi
+    ok "$TRANSIT_BRIDGE is already configured as an empty, addressless bridge"
     if ! ip link show "$TRANSIT_BRIDGE" >/dev/null 2>&1; then
         warn "$TRANSIT_BRIDGE is defined but the link is missing; reloading host networking"
         run ifreload -a
@@ -330,6 +405,7 @@ else
         BRIDGE_BACKUP="/etc/network/interfaces.bak-$(date +%Y%m%d-%H%M%S)"
         cp -a /etc/network/interfaces "$BRIDGE_BACKUP"
         printf '\n%s\n' "$BRIDGE_STANZA" >> /etc/network/interfaces
+        BRIDGE_ADDED=true
         # Syntax check first: a broken edit would take the host network down on reload.
         ifreload -s -a
         ifreload -a
@@ -348,6 +424,7 @@ else
     fi
     install -d -m 0755 /etc/modules-load.d
     printf 'tun\n' > "$TUN_CONF"
+    INSTALLED_HOST_FILES+=("$TUN_CONF")
     modprobe tun 2>/dev/null || true
 fi
 
@@ -374,6 +451,7 @@ while IFS= read -r -d '' f; do
     else
         backup_if_exists "/$rel"
         install -D -m "$mode" "$f" "/$rel"
+        INSTALLED_HOST_FILES+=("/$rel")
     fi
 done < <(find "$REPO_DIR/gateway/host" -type f -print0)
 
@@ -402,6 +480,7 @@ else
     chmod 0644 "$FSTRIM_SERVICE"
     backup_if_exists "$FSTRIM_TIMER"
     install -m 0644 "$REPO_DIR/gateway/host/etc/systemd/system/gw-fstrim.timer" "$FSTRIM_TIMER"
+    INSTALLED_HOST_FILES+=("$FSTRIM_SERVICE" "$FSTRIM_TIMER")
 fi
 run systemctl daemon-reload
 run systemctl enable --now "${FSTRIM_UNIT}.timer"
@@ -523,6 +602,17 @@ push_tree "$CT_A" gateway/ct-310-vpn-a
 push_tree "$CT_B" gateway/common
 push_tree "$CT_B" gateway/ct-311-vpn-b "opt/AdGuardHome/AdGuardHome.yaml.example"
 
+# The repository file keeps its reference ADMIN_HOSTS set. The copy pushed into each container
+# admits the Proxmox host's own LAN address plus every --admin-host address.
+CURRENT_STEP="admin hosts in the pushed firewalls"
+ADMIN_SET="{ $ADMIN_HOSTS_NFT }"
+for ct in "$CT_A" "$CT_B"; do
+    ct_sh "$ct" "set -e
+sed -i 's|^define ADMIN_HOSTS = .*|define ADMIN_HOSTS = $ADMIN_SET|' /etc/nftables.conf
+grep -qF 'define ADMIN_HOSTS = $ADMIN_SET' /etc/nftables.conf"
+done
+msg "Administration allowed from $ADMIN_HOSTS_NFT"
+
 # gateway/common changes journald configuration, so the running journal must pick it up.
 for ct in "$CT_A" "$CT_B"; do
     ct_sh "$ct" "systemctl restart systemd-journald"
@@ -535,8 +625,8 @@ done
 # ---------------------------------------------------------------- AdGuard Home (vpn-b)
 CURRENT_STEP="AdGuard Home"
 msg "Installing AdGuard Home in CT $CT_B"
-# Use the release checksum when one is published. When it is not, print the tarball hash so
-# the operator can compare it with the release page instead of trusting the download blindly.
+# Use the release checksum when one is published. When none can be verified, abort unless the
+# operator passed --allow-unverified; the SHA-256 is printed either way.
 read -r -d '' AGH_INSTALL <<'EOF' || true
 set -e
 url=https://static.adguard.com/adguardhome/release/AdGuardHome_linux_amd64.tar.gz
@@ -571,7 +661,12 @@ if [ -n "$expected" ]; then
     printf 'AdGuard Home checksum verified\n'
 else
     printf 'AdGuard Home SHA-256: %s\n' "$actual"
-    printf 'No usable published checksum file found; compare the hash with the release page.\n'
+    if [ "$AGH_ALLOW_UNVERIFIED" = true ]; then
+        printf 'No published checksum could be verified; continuing because --allow-unverified was given.\n'
+    else
+        printf 'No published checksum could be verified; aborting. Re-run with --allow-unverified to install anyway, or compare the SHA-256 above with the release page.\n' >&2
+        exit 1
+    fi
 fi
 rm -rf /tmp/AdGuardHome
 tar -xzf /tmp/agh.tgz -C /tmp
@@ -579,7 +674,9 @@ install -d -m 0755 /opt/AdGuardHome
 install -m 0755 /tmp/AdGuardHome/AdGuardHome /opt/AdGuardHome/AdGuardHome
 rm -rf /tmp/AdGuardHome /tmp/agh.tgz /tmp/agh.sums
 EOF
-ct_sh "$CT_B" "$AGH_INSTALL"
+# The heredoc is quoted, so pass the host-side decision in as a leading assignment.
+ct_sh "$CT_B" "AGH_ALLOW_UNVERIFIED=$ALLOW_UNVERIFIED
+$AGH_INSTALL"
 
 # The example config is installed only on first run. The random admin password is generated
 # inside vpn-b, used to build a bcrypt hash, and stored at /root/adguard-admin.txt (mode 600).
@@ -643,11 +740,14 @@ cat <<EOF
 
 Manual steps, in order:
   1. Log in vpn-b, enable the Mullvad add-on in the Tailscale admin console, then select a node:
-       pct exec $CT_B -- tailscale up
+       pct exec $CT_B -- /usr/local/sbin/gw-first-login
        pct exec $CT_B -- tailscale set --exit-node=pt-lis-wg-201.mullvad.ts.net --exit-node-allow-lan-access=true
        pct exec $CT_B -- systemctl restart gw-exitwatch
-     If the first login cannot resolve DNS, in vpn-b: nft delete table inet gw; nft delete table ip gw_nat;
-     log in, then: systemctl restart nftables
+     The firewall has no DNS path before the tunnel exists. gw-first-login inserts a temporary
+     rule at the top of vpn-b's inet gw output chain allowing UDP and TCP port 53 to the LAN
+     gateway only, runs tailscale up with the arguments you pass, and restores the ruleset
+     (systemctl restart nftables) on exit. Set GW_LAN_GATEWAY if the default route is not the
+     LAN gateway.
   2. Log in vpn-a and approve it as an exit node in the admin console:
        pct exec $CT_A -- tailscale up --advertise-exit-node
   3. In Tailnet DNS, add vpn-b's Tailscale address as a nameserver with "Use with exit node":
@@ -655,7 +755,7 @@ Manual steps, in order:
   4. On each client, choose vpn-a as the exit node, then check for leaks from the checkout:
        bash tests/test18-leak-sweep.sh
   AdGuard Home admin: http://$IP_B:3000, user admin. It answers only from ADMIN_HOSTS
-  in vpn-b's /etc/nftables.conf (default 192.168.1.176 and 192.168.1.200); edit that set
-  to add your workstation. Password (never printed here):
+  in vpn-b's /etc/nftables.conf ($ADMIN_HOSTS_NFT; the host LAN address plus --admin-host).
+  Add more with --admin-host and a re-run, or edit that set. Password (never printed here):
        pct exec $CT_B -- cat /root/adguard-admin.txt
 EOF

@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# CT 311 vpn-b: run the first `tailscale up` while the firewall stays up.
+#
+# Before the tunnel exists the inet gw output chain has no DNS path: the container resolves
+# through AdGuard Home on 127.0.0.1, whose Quad9 DoH upstream may only leave through the
+# tunnel. This helper temporarily inserts two accept rules at the top of that chain (TCP 443
+# to the two Quad9 DoH addresses, and port 53 to the LAN gateway), runs `tailscale up` with
+# the given arguments, and restores /etc/nftables.conf on exit (success or failure). The drop
+# policies stay in place the whole time.
+#
+# Usage: gw-first-login [tailscale up options]
+#        GW_LAN_GATEWAY=192.168.1.1 gw-first-login --advertise-exit-node
+set -Eeuo pipefail
+
+msg() { printf '%s\n' "$*"; }
+die() { printf '[error] %s\n' "$*" >&2; exit 1; }
+
+[ "$(id -u)" -eq 0 ] || die "run as root inside vpn-b"
+
+LAN_GATEWAY=${GW_LAN_GATEWAY:-$(ip -4 route show default 2>/dev/null | awk '{print $3; exit}')}
+[ -n "$LAN_GATEWAY" ] || die "no default route; set GW_LAN_GATEWAY to the LAN gateway address"
+
+RULE_ADDED=false
+restore() {
+    local status=$?
+    trap - EXIT
+    if $RULE_ADDED; then
+        msg "restoring the vpn-b ruleset"
+        systemctl restart nftables || nft -f /etc/nftables.conf ||
+            printf '[warn] could not reload the ruleset; run: systemctl restart nftables\n' >&2
+    fi
+    exit "$status"
+}
+trap restore EXIT
+
+msg "allowing Quad9 DoH and DNS to the LAN gateway $LAN_GATEWAY for the login"
+RULE_ADDED=true
+nft insert rule inet gw output ip daddr '{ 9.9.9.9, 149.112.112.112 }' tcp dport 443 accept
+nft insert rule inet gw output ip daddr "$LAN_GATEWAY" \
+    meta l4proto '{ udp, tcp }' th dport 53 accept
+
+msg "running: tailscale up $*"
+tailscale up "$@"
