@@ -3,7 +3,9 @@
 `install/install.sh` builds the reference gateway from this repository on a Proxmox VE 9 host:
 the empty transit bridge, both Debian 13 containers, every package, every file under `gateway/`,
 and the systemd services. It follows the community helper script style: one command, a plan,
-a confirmation, and a numbered list of manual steps at the end.
+a confirmation, and a numbered list of manual steps at the end. It also asks which provider
+vpn-b exits through: the tested Tailscale Mullvad add-on (the default) or an experimental
+WireGuard tunnel to Mullvad, Proton VPN or another provider.
 
 It does **not** log in to Tailscale, enable the Mullvad add-on, change tailnet DNS, or choose an
 exit node on a client. Those need the Tailscale admin console and are listed below.
@@ -19,6 +21,8 @@ exit node on a client. Those need the Tailscale admin console and are listed bel
   guests (the script checks `/etc/pve/.vmlist`).
 - The host can reach the internet to download the template, packages, Tailscale and AdGuard Home.
 - 16 GiB of logical rootfs space (thin volumes allocate on use) and a few minutes of time.
+- For a WireGuard provider, an account there and one WireGuard configuration file for a single
+  server, copied to the host.
 
 The reference values assume a `192.168.1.0/24` LAN, VLAN-free `vmbr0`, and a router at
 `192.168.1.1`. The script refuses addresses outside `192.168.1.0/24` unless
@@ -74,6 +78,9 @@ install fails it is kept and printed so the logs and files can be inspected.
 | `--transit-bridge NAME` | `vmbr9` | empty bridge created between the containers |
 | `--storage NAME` | `local-lvm` | rootfs storage |
 | `--admin-host IP` | host LAN address | also allow administration from `IP`; repeatable |
+| `--provider KEY` | `tailscale-mullvad` | vpn-b exit: `tailscale-mullvad`, `mullvad`, `proton` or `wireguard` |
+| `--wg-config PATH` | none | WireGuard configuration file on the host; required for the WireGuard providers with `--yes` |
+| `--check-wg-config PATH` | none | validate `PATH` and print the normalised configuration with the PrivateKey hidden, then exit |
 | `--allow-unverified` | off | install AdGuard Home even when no release checksum can be verified |
 | `--force-network` | off | allow addresses outside `192.168.1.0/24` (edit `gateway/` first) |
 | `--yes` | off | no confirmation prompts |
@@ -92,6 +99,37 @@ report matches a real run, but it changes nothing. It skips the root and `pvever
 so it also works off a Proxmox host. Add `--allow-unverified` to preview an unsigned AdGuard
 Home install.
 
+## VPN provider menu
+
+Without `--provider`, the script asks on a terminal: a `whiptail` menu when it is installed,
+otherwise a numbered prompt. With `--yes`, or when stdin is not a terminal, it uses the default.
+
+| Key | Menu entry | Backend |
+|---|---|---|
+| `tailscale-mullvad` | Tailscale Mullvad add-on (default, tested) | the setup described in the rest of this page |
+| `mullvad` | Mullvad, own account (WireGuard file) | `wg-quick` |
+| `proton` | Proton VPN (WireGuard file) | `wg-quick` |
+| `wireguard` | Other WireGuard provider (file) | `wg-quick` |
+
+For `mullvad`, `proton` and `wireguard` the script prints short steps to get one Linux
+WireGuard configuration file from the provider's account page, asks for the file path on the
+host (or uses `--wg-config`), and validates the file before changing anything. Exactly one
+`[Interface]` must have `PrivateKey` and an IPv4 `Address`, and exactly one `[Peer]` must have
+`PublicKey`, `Endpoint` and an `AllowedIPs` entry for `0.0.0.0/0`. The `Endpoint` must be
+`IPv4:port`; a host name is refused because resolving it would need a path before the tunnel
+exists. Lines `Table`, `FwMark`, `PreUp`, `PostUp`, `PreDown`, `PostDown` and `SaveConfig` are
+refused: they would run commands as root in vpn-b or move the tunnel's routes away from the layout
+the firewall and the CI test assume. Error messages name the field, never the private key.
+
+The validated file is normalised into `/etc/wireguard/wg0.conf` inside vpn-b with mode 600.
+`DNS` lines are dropped because vpn-b resolves through AdGuard Home, and IPv6 entries in
+`Address` and `AllowedIPs` are dropped because the gateway is IPv4 only. The private key never
+lands in a temporary file on the host and is never printed. `--check-wg-config PATH` runs the
+same validation and normalisation alone and prints the result with the PrivateKey hidden.
+
+WireGuard providers are experimental: the firewall is tested in CI, the full install was not run
+against a live provider.
+
 ## What the script does
 
 1. Refuses to run unless it is root on a Proxmox host, both container ids are free among LXC
@@ -106,7 +144,8 @@ Home install.
    has `bridge-ports none` and no address.
 4. Installs `gateway/host/**` on the host, backing up overwritten files, and enables the fstrim
    timer. The units keep the `gw-fstrim` name, or become `gw-fstrim-<A>-<B>` when another
-   `gw-fstrim.service` with different ids already exists.
+   `gw-fstrim.service` with different ids already exists. With a WireGuard provider it also
+   writes `/etc/modules-load.d/wireguard.conf` and loads the `wireguard` module.
 5. Finds or downloads `debian-13-standard_*_amd64.tar.zst` on a template storage. An existing
    template is reused.
 6. Creates both containers as unprivileged Debian 13 with `nesting=1`, `/dev/net/tun`,
@@ -114,10 +153,13 @@ Home install.
    2 (vpn-b), host timezone, and the reference network layout and tags.
 7. Installs `nftables`, `curl`, `ca-certificates`, `ethtool`, `unattended-upgrades` (security
    updates only) and Tailscale from the official Debian trixie repository in both containers.
-   vpn-b also gets `python3-minimal`, `apache2-utils` and AdGuard Home in `/opt/AdGuardHome`.
+   vpn-b also gets `python3-minimal`, `apache2-utils` and AdGuard Home in `/opt/AdGuardHome`,
+   plus `wireguard-tools` with a WireGuard provider.
 8. Copies `gateway/common/**` and the container specific trees with `pct push`, keeping
    `/usr/local/sbin/*` executable, then restarts `systemd-journald` so the copied journald
-   drop-in takes effect.
+   drop-in takes effect. With a WireGuard provider it then pushes the variant ruleset and the
+   `wg-quick@wg0` drop-in from `gateway/variants/wireguard/`, rewrites the endpoint address and
+   port, and writes `/etc/wireguard/wg0.conf` with mode 600.
 9. Creates `/opt/AdGuardHome/AdGuardHome.yaml` from the example only if it does not exist. The
    `REPLACE_WITH_BCRYPT_HASH` placeholder becomes a bcrypt hash of a random password, and the
    password is written to `/root/adguard-admin.txt` (mode 600) inside vpn-b. It is never
@@ -126,10 +168,12 @@ Home install.
    given; the SHA-256 is printed either way.
 10. Applies only `/etc/sysctl.d/60-gateway.conf`, installs the AdGuard Home service, and
     enables `nftables` and `udp-gro-forwarding` in both containers, `gw-routing` and
-    `gw-shaping` on vpn-a, `AdGuardHome` and `gw-exitwatch` on vpn-b, and the fstrim timer on
-    the host. `gw-shaping` needs `tailscale0`, so a failed start is a warning to retry after
-    the Tailscale login.
-11. Restores the reference nameservers and prints the manual steps.
+    `gw-shaping` on vpn-a, `AdGuardHome` and `gw-exitwatch` on vpn-b with the add-on or
+    `AdGuardHome` and `wg-quick@wg0` with a WireGuard provider, and the fstrim timer on the
+    host. `gw-exitwatch` is not enabled with a WireGuard provider because it only moves between
+    add-on exit nodes. `gw-shaping` needs `tailscale0`, so a failed start is a warning to retry
+    after the Tailscale login.
+11. Restores the reference nameservers and prints the manual steps for the selected provider.
 
 During package installation the containers use the LAN gateway and `1.1.1.1` as temporary
 resolvers, because AdGuard Home and the tunnel are not usable yet. The reference nameservers
@@ -137,7 +181,8 @@ are restored before the script ends.
 
 `gw-exitwatch` is enabled but not started. It moves vpn-b between Mullvad exit nodes and is
 only useful after Tailscale is logged in and a Mullvad exit node exists. Starting it earlier
-would only log failures every ten seconds.
+would only log failures every ten seconds. With a WireGuard provider the script does not enable
+it.
 
 ## Manual steps
 
@@ -174,6 +219,16 @@ they use the Tailscale admin console and a Mullvad account.
    bash tests/test18-leak-sweep.sh
    ```
 
+With a WireGuard provider, step 1 becomes the tunnel check and the login without an exit node.
+The rest of the list is unchanged:
+
+```bash
+pct exec 311 -- wg show wg0 latest-handshakes
+pct exec 311 -- /usr/local/sbin/gw-first-login
+```
+
+`gw-exitwatch` is not enabled in that setup; `wg-quick@wg0` brings the tunnel up at boot.
+
 ### First login and the kill switch
 
 The first `tailscale up` on vpn-b may need DNS outside the tunnel. The vpn-b firewall only lets
@@ -188,10 +243,11 @@ pct exec 311 -- /usr/local/sbin/gw-first-login
 pct exec 311 -- /usr/local/sbin/gw-first-login --advertise-exit-node
 ```
 
-It inserts a temporary rule at the top of vpn-b's `inet gw` output chain that allows UDP and TCP
-port 53 to the LAN gateway only, runs `tailscale up` with the arguments given, and restores
-`/etc/nftables.conf` on exit with `systemctl restart nftables`, whether the login succeeded or
-failed. The LAN gateway is taken from the default route; set `GW_LAN_GATEWAY` to override it.
+It inserts temporary rules at the top of vpn-b's `inet gw` output chain that allow TCP 443 to the
+two Quad9 DoH addresses and UDP and TCP port 53 to the LAN gateway only, runs `tailscale up` with
+the arguments given, and restores `/etc/nftables.conf` on exit with `systemctl restart nftables`,
+whether the login succeeded or failed. The LAN gateway is taken from the default route; set
+`GW_LAN_GATEWAY` to override it.
 To remove the temporary rule by hand, run `pct exec 311 -- systemctl restart nftables`.
 
 Tailscaled and `gw-routing` now require `nftables.service`, so forwarding never starts before

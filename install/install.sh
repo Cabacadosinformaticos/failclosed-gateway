@@ -21,6 +21,12 @@ ADMIN_HOSTS_EXTRA=()
 INSTALLED_HOST_FILES=()
 BRIDGE_BACKUP=""
 BRIDGE_ADDED=false
+VPN_PROVIDER=""
+WG_CONFIG=""
+CHECK_WG_CONFIG=""
+CHECK_ONLY=false
+WG_ENDPOINT=""
+WG_PORT=""
 
 REPO_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 TEMPLATE=""
@@ -38,7 +44,7 @@ die() { printf '[error] %s\n' "$*" >&2; exit 1; }
 # list the host files and containers a retry has to clean up.
 on_exit() {
     local status=$?
-    if [ "$status" -eq 0 ] || $DRY_RUN; then
+    if [ "$status" -eq 0 ] || $DRY_RUN || $CHECK_ONLY; then
         return 0
     fi
     printf '[error] failed during: %s (exit %d)\n' "$CURRENT_STEP" "$status" >&2
@@ -101,7 +107,9 @@ ct_write() { # vmid, mode, path; content on stdin
     local data dir
     data=$(base64 -w0)
     dir=$(dirname "$path")
-    pct exec "$ct" -- bash -c "mkdir -p '$dir' && printf '%s' '$data' | base64 -d > '$path' && chmod '$mode' '$path'"
+    # The content goes through stdin, never the command line (ps on the host would show it),
+    # and the file is created under umask 077 before its final mode is set.
+    printf '%s' "$data" | pct exec "$ct" -- bash -c "mkdir -p '$dir' && (umask 077 && base64 -d > '$path') && chmod '$mode' '$path'"
     ok "wrote $path in CT $ct"
 }
 
@@ -157,6 +165,12 @@ Usage: bash install/install.sh [options]
   --storage NAME       storage for the container root filesystems (default $STORAGE)
   --admin-host IP      also allow AdGuard admin access from IP (repeatable); the
                        host's own LAN address is always allowed
+  --provider KEY       vpn-b exit: tailscale-mullvad (default), mullvad, proton or
+                       wireguard; asked on a terminal when not given
+  --wg-config PATH     WireGuard configuration file on this host (required for the
+                       wireguard providers together with --yes)
+  --check-wg-config PATH  validate PATH, print the normalised configuration with the
+                       PrivateKey value hidden, and exit
   --allow-unverified   install AdGuard Home even when no release checksum can be
                        verified (the SHA-256 is still printed)
   --force-network      allow addresses outside 192.168.1.0/24 (edit gateway/ first)
@@ -164,6 +178,9 @@ Usage: bash install/install.sh [options]
   --dry-run            print every command and change nothing; also skips the root
                        and pveversion checks
   -h, --help           show this help
+
+WireGuard providers are experimental: the firewall is tested in CI, the full install
+was not run against a live provider.
 EOF
 }
 
@@ -182,6 +199,9 @@ while [ $# -gt 0 ]; do
         --transit-bridge) need_value "$1" $#; TRANSIT_BRIDGE=$2; shift 2 ;;
         --storage) need_value "$1" $#; STORAGE=$2; shift 2 ;;
         --admin-host) need_value "$1" $#; ADMIN_HOSTS_EXTRA+=("$2"); shift 2 ;;
+        --provider) need_value "$1" $#; VPN_PROVIDER=$2; shift 2 ;;
+        --wg-config) need_value "$1" $#; WG_CONFIG=$2; shift 2 ;;
+        --check-wg-config) need_value "$1" $#; CHECK_WG_CONFIG=$2; shift 2 ;;
         --allow-unverified) ALLOW_UNVERIFIED=true; shift ;;
         --force-network) FORCE_NETWORK=true; shift ;;
         --yes) ASSUME_YES=true; shift ;;
@@ -199,6 +219,279 @@ ipv4_valid() {
         [ "$o" -le 255 ] || return 1
     done
 }
+# ---------------------------------------------------------------- wireguard config
+trim() { # string
+    local s=$1
+    s=${s#"${s%%[![:space:]]*}"}
+    s=${s%"${s##*[![:space:]]}"}
+    printf '%s' "$s"
+}
+
+ipv4_entry_valid() { # address or address/prefix
+    local entry=$1 addr prefix
+    addr=${entry%%/*}
+    if [ "$addr" != "$entry" ]; then
+        prefix=${entry#*/}
+        [[ $prefix =~ ^[0-9]{1,2}$ ]] || return 1
+        [ "$prefix" -le 32 ] || return 1
+    fi
+    ipv4_valid "$addr"
+}
+
+provider_is_wireguard() {
+    case $VPN_PROVIDER in
+        mullvad|proton|wireguard) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+provider_label() {
+    case $VPN_PROVIDER in
+        tailscale-mullvad) printf '%s' "Tailscale Mullvad add-on (tested)" ;;
+        mullvad) printf '%s' "Mullvad, own account (WireGuard, experimental)" ;;
+        proton) printf '%s' "Proton VPN (WireGuard, experimental)" ;;
+        wireguard) printf '%s' "other WireGuard provider (experimental)" ;;
+        *) printf '%s' "$VPN_PROVIDER" ;;
+    esac
+}
+
+wg_guided_steps() {
+    msg "WireGuard providers are experimental: the firewall is tested in CI, the full install was not run against a live provider."
+    case $VPN_PROVIDER in
+        mullvad)
+            cat <<'EOF'
+Mullvad, own account:
+  1. Sign in at https://mullvad.net/account.
+  2. Open the WireGuard configuration page in your account and generate a key.
+  3. Pick one server and download its WireGuard configuration file for Linux.
+  4. Turn off the provider's DNS filtering options in the generator if it offers them:
+     vpn-b resolves through AdGuard Home.
+  5. Copy the file to this Proxmox host.
+EOF
+            ;;
+        proton)
+            cat <<'EOF'
+Proton VPN:
+  1. Sign in at https://account.protonvpn.com.
+  2. Open the WireGuard configuration page in your account and create a configuration for
+     one server.
+  3. Download the WireGuard configuration file for Linux.
+  4. Turn off the provider's DNS filtering options in the generator if it offers them:
+     vpn-b resolves through AdGuard Home.
+  5. Copy the file to this Proxmox host.
+EOF
+            ;;
+        wireguard)
+            cat <<'EOF'
+Other WireGuard provider:
+  1. Open the WireGuard configuration page in your provider's account.
+  2. Create a configuration for one server and download it in WireGuard format.
+  3. Turn off the provider's DNS filtering options in the generator if it offers them:
+     vpn-b resolves through AdGuard Home.
+  4. Copy the file to this Proxmox host.
+EOF
+            ;;
+    esac
+}
+
+# Validate before anything changes. The PrivateKey value is never echoed: errors name fields.
+wg_config_validate() { # path; sets WG_ENDPOINT and WG_PORT
+    local path=$1 line section="" key="" value="" low="" entry
+    local -a items=()
+    local ifaces=0 peers=0
+    local have_private_key=false have_address=false have_public_key=false
+    local have_endpoint=false have_allowedips=false endpoint=""
+
+    [ -r "$path" ] || die "cannot read the WireGuard configuration file: $path"
+    while IFS= read -r line || [ -n "$line" ]; do
+        line=${line%$'\r'}
+        line=$(trim "$line")
+        case $line in
+            ''|'#'*) continue ;;
+        esac
+        low=${line,,}
+        case $low in
+            '[interface]') ifaces=$((ifaces + 1)); section=interface; continue ;;
+            '[peer]') peers=$((peers + 1)); section=peer; continue ;;
+            \[*\]) die "WireGuard config: unexpected section" ;;
+        esac
+        case $line in
+            *=*) ;;
+            *) die "WireGuard config: expected Key = value inside the [$section] section" ;;
+        esac
+        key=$(trim "${line%%=*}")
+        value=$(trim "${line#*=}")
+        key=${key,,}
+        case $key in
+            privatekey)
+                [ "$section" = interface ] || die "WireGuard config: PrivateKey must be in [Interface]"
+                [ -n "$value" ] || die "WireGuard config: PrivateKey is empty"
+                have_private_key=true
+                ;;
+            address)
+                [ "$section" = interface ] || die "WireGuard config: Address must be in [Interface]"
+                IFS=',' read -r -a items <<< "$value"
+                for entry in "${items[@]}"; do
+                    entry=$(trim "$entry")
+                    [ -n "$entry" ] || continue
+                    case $entry in
+                        *:*) continue ;; # IPv6 is dropped from the normalised file
+                    esac
+                    ipv4_entry_valid "$entry" ||
+                        die "WireGuard config: Address has an invalid IPv4 entry"
+                    have_address=true
+                done
+                ;;
+            publickey)
+                [ "$section" = peer ] || die "WireGuard config: PublicKey must be in [Peer]"
+                [ -n "$value" ] || die "WireGuard config: PublicKey is empty"
+                have_public_key=true
+                ;;
+            endpoint)
+                [ "$section" = peer ] || die "WireGuard config: Endpoint must be in [Peer]"
+                [ -n "$value" ] || die "WireGuard config: Endpoint is empty"
+                endpoint=$value
+                have_endpoint=true
+                ;;
+            table|fwmark|preup|postup|predown|postdown|saveconfig)
+                # These would run commands as root in vpn-b or move wg-quick's routes away from
+                # the fail-closed layout the firewall and the CI tests assume.
+                die "WireGuard config: remove the ${key} line; the gateway does not accept it"
+                ;;
+            allowedips)
+                [ "$section" = peer ] || die "WireGuard config: AllowedIPs must be in [Peer]"
+                IFS=',' read -r -a items <<< "$value"
+                for entry in "${items[@]}"; do
+                    entry=$(trim "$entry")
+                    if [ "$entry" = "0.0.0.0/0" ]; then
+                        have_allowedips=true
+                    fi
+                done
+                ;;
+        esac
+    done < "$path"
+
+    [ "$ifaces" -eq 1 ] || die "WireGuard config: exactly one [Interface] section is required"
+    [ "$peers" -eq 1 ] || die "WireGuard config: exactly one [Peer] section is required"
+    $have_private_key || die "WireGuard config: [Interface] has no PrivateKey"
+    $have_address || die "WireGuard config: [Interface] has no IPv4 Address"
+    $have_public_key || die "WireGuard config: [Peer] has no PublicKey"
+    $have_endpoint || die "WireGuard config: [Peer] has no Endpoint"
+    $have_allowedips || die "WireGuard config: [Peer] AllowedIPs must contain 0.0.0.0/0"
+
+    # A name lookup would need a working path before the tunnel exists, so only an
+    # IPv4 endpoint is accepted.
+    if [[ $endpoint =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}$ ]]; then
+        WG_ENDPOINT=${endpoint%:*}
+        WG_PORT=${endpoint##*:}
+        if ! ipv4_valid "$WG_ENDPOINT" || [ "$WG_PORT" -lt 1 ] || [ "$WG_PORT" -gt 65535 ]; then
+            die "WireGuard config: Endpoint must be an IPv4 address and a port"
+        fi
+    else
+        die "WireGuard config: Endpoint must be IPv4:port; a host name cannot be resolved before the tunnel exists"
+    fi
+}
+
+# Print the file as vpn-b will store it: no DNS (AdGuard Home resolves), no IPv6, and the
+# PrivateKey optionally hidden for --check-wg-config.
+wg_config_render() { # path, hide-private-key
+    local path=$1 hide=${2:-false} line trimmed key low out entry
+    local -a items=()
+    while IFS= read -r line || [ -n "$line" ]; do
+        line=${line%$'\r'}
+        trimmed=$(trim "$line")
+        case $trimmed in
+            ''|'#'*) printf '%s\n' "$line"; continue ;;
+        esac
+        key=$(trim "${line%%=*}")
+        low=${key,,}
+        case $low in
+            dns) continue ;;
+            address|allowedips)
+                out=""
+                IFS=',' read -r -a items <<< "${line#*=}"
+                for entry in "${items[@]}"; do
+                    entry=$(trim "$entry")
+                    [ -n "$entry" ] || continue
+                    case $entry in
+                        *:*) continue ;;
+                    esac
+                    out=${out:+$out, }$entry
+                done
+                printf '%s = %s\n' "$key" "$out"
+                ;;
+            privatekey)
+                if $hide; then
+                    printf '%s = (hidden)\n' "$key"
+                else
+                    printf '%s\n' "$line"
+                fi
+                ;;
+            *) printf '%s\n' "$line" ;;
+        esac
+    done < "$path"
+}
+
+select_provider() {
+    local choice=""
+    if [ -z "$VPN_PROVIDER" ]; then
+        if $ASSUME_YES || [ ! -t 0 ]; then
+            VPN_PROVIDER=tailscale-mullvad
+        elif command -v whiptail >/dev/null 2>&1; then
+            choice=$(whiptail --title "VPN provider for vpn-b" --menu \
+                "WireGuard providers are experimental: the firewall is tested in CI, the full install was not run against a live provider." \
+                0 0 0 \
+                tailscale-mullvad "Tailscale Mullvad add-on (default, tested)" \
+                mullvad "Mullvad, own account (WireGuard file)" \
+                proton "Proton VPN (WireGuard file)" \
+                wireguard "Other WireGuard provider (file)" \
+                3>&1 1>&2 2>&3) || die "aborted by the user"
+            VPN_PROVIDER=$choice
+        else
+            msg "Choose the exit for vpn-b:"
+            msg "  WireGuard providers are experimental: the firewall is tested in CI, the full"
+            msg "  install was not run against a live provider."
+            msg "  1) Tailscale Mullvad add-on (default, tested)"
+            msg "  2) Mullvad, own account (WireGuard file)"
+            msg "  3) Proton VPN (WireGuard file)"
+            msg "  4) Other WireGuard provider (file)"
+            printf 'Provider [1]: '
+            read -r choice || die "no provider selected"
+            case $choice in
+                ''|1) VPN_PROVIDER=tailscale-mullvad ;;
+                2) VPN_PROVIDER=mullvad ;;
+                3) VPN_PROVIDER=proton ;;
+                4) VPN_PROVIDER=wireguard ;;
+                *) die "unknown menu choice: $choice" ;;
+            esac
+        fi
+    fi
+    case $VPN_PROVIDER in
+        tailscale-mullvad) ;;
+        mullvad|proton|wireguard)
+            wg_guided_steps
+            if [ -z "$WG_CONFIG" ]; then
+                if $ASSUME_YES || [ ! -t 0 ]; then
+                    die "--provider $VPN_PROVIDER needs --wg-config PATH when --yes is given or stdin is not a terminal"
+                fi
+                printf 'Path to the WireGuard configuration file on this host: '
+                read -r WG_CONFIG || die "no WireGuard configuration file given"
+            fi
+            [ -n "$WG_CONFIG" ] || die "no WireGuard configuration file given"
+            wg_config_validate "$WG_CONFIG"
+            ;;
+        *) die "unknown --provider: $VPN_PROVIDER (valid: tailscale-mullvad, mullvad, proton, wireguard)" ;;
+    esac
+}
+
+if [ -n "$CHECK_WG_CONFIG" ]; then
+    CHECK_ONLY=true
+    wg_config_validate "$CHECK_WG_CONFIG"
+    wg_config_render "$CHECK_WG_CONFIG" true
+    exit 0
+fi
+
+select_provider
 # ---------------------------------------------------------------- preflight
 id_exists() { # id: already used by an LXC, a VM, or any guest in the cluster vmlist
     local id=$1
@@ -353,11 +646,24 @@ msg "  vpn-b  CT $CT_B  ${IP_B}/24 gw $GATEWAY, transit 10.99.0.2/30 on $TRANSIT
 msg "  Debian 13 standard amd64 template from $TPL_STORAGE (downloaded if missing), rootfs $STORAGE:8G"
 msg "  unprivileged, nesting=1, /dev/net/tun, nameservers 10.99.0.2 and 127.0.0.1"
 msg "  vpn-a services nftables, udp-gro-forwarding, gw-routing, gw-shaping"
-msg "  vpn-b services nftables, udp-gro-forwarding, AdGuardHome, gw-exitwatch (enabled, not started)"
+if provider_is_wireguard; then
+    msg "  vpn-b exit $(provider_label), endpoint $WG_ENDPOINT:$WG_PORT"
+    msg "  vpn-b services nftables, udp-gro-forwarding, AdGuardHome, wg-quick@wg0 (no gw-exitwatch)"
+else
+    msg "  vpn-b exit $(provider_label)"
+    msg "  vpn-b services nftables, udp-gro-forwarding, AdGuardHome, gw-exitwatch (enabled, not started)"
+fi
 msg "  host $TRANSIT_BRIDGE bridge stanza, gateway/host files, the fstrim timer"
+if provider_is_wireguard; then
+    msg "  host wireguard module load file /etc/modules-load.d/wireguard.conf"
+fi
 msg "  firewall administration from $ADMIN_HOSTS_NFT (host $LAN_BRIDGE address plus --admin-host)"
 msg "  packages nftables, curl, ca-certificates, ethtool, unattended-upgrades, tailscale,"
-msg "           plus python3-minimal, apache2-utils and AdGuard Home on vpn-b"
+if provider_is_wireguard; then
+    msg "           plus python3-minimal, apache2-utils, wireguard-tools and AdGuard Home on vpn-b"
+else
+    msg "           plus python3-minimal, apache2-utils and AdGuard Home on vpn-b"
+fi
 msg "=================================================================="
 if $FORCE_NETWORK; then
     warn "--force-network given: gateway/ still assumes 192.168.1.0/24 until you edit it"
@@ -485,6 +791,21 @@ fi
 run systemctl daemon-reload
 run systemctl enable --now "${FSTRIM_UNIT}.timer"
 
+if provider_is_wireguard; then
+    CURRENT_STEP="persisting the wireguard module"
+    WG_MODULES_CONF=/etc/modules-load.d/wireguard.conf
+    if $DRY_RUN; then
+        printf '  [dry-run] write %s with wireguard\n' "$WG_MODULES_CONF"
+        printf '  [dry-run] modprobe wireguard\n'
+    else
+        backup_if_exists "$WG_MODULES_CONF"
+        install -d -m 0755 /etc/modules-load.d
+        printf 'wireguard\n' > "$WG_MODULES_CONF"
+        INSTALLED_HOST_FILES+=("$WG_MODULES_CONF")
+        modprobe wireguard 2>/dev/null || true
+    fi
+fi
+
 # Resolve the template after the confirmation: pveam update and download change the host.
 CURRENT_STEP="container template"
 TEMPLATE=$(pveam list "$TPL_STORAGE" 2>/dev/null |
@@ -567,10 +888,14 @@ EOF
 CURRENT_STEP="base packages"
 install_base "$CT_A"
 install_base "$CT_B"
-msg "Installing vpn-b extras (python3-minimal, apache2-utils)"
+B_EXTRAS="python3-minimal apache2-utils"
+if provider_is_wireguard; then
+    B_EXTRAS="$B_EXTRAS wireguard-tools"
+fi
+msg "Installing vpn-b extras ($B_EXTRAS)"
 ct_sh "$CT_B" "set -e
 export DEBIAN_FRONTEND=noninteractive
-apt-get install -y -o Dpkg::Options::=--force-confold python3-minimal apache2-utils"
+apt-get install -y -o Dpkg::Options::=--force-confold $B_EXTRAS"
 
 install_tailscale() { # vmid
     local ct=$1
@@ -601,6 +926,11 @@ push_tree "$CT_A" gateway/common
 push_tree "$CT_A" gateway/ct-310-vpn-a
 push_tree "$CT_B" gateway/common
 push_tree "$CT_B" gateway/ct-311-vpn-b "opt/AdGuardHome/AdGuardHome.yaml.example"
+if provider_is_wireguard; then
+    CURRENT_STEP="wireguard variant files"
+    msg "Overwriting vpn-b's ruleset and wg-quick drop-in with the WireGuard variant"
+    push_tree "$CT_B" gateway/variants/wireguard/ct-311-vpn-b
+fi
 
 # The repository file keeps its reference ADMIN_HOSTS set. The copy pushed into each container
 # admits the Proxmox host's own LAN address plus every --admin-host address.
@@ -612,6 +942,27 @@ sed -i 's|^define ADMIN_HOSTS = .*|define ADMIN_HOSTS = $ADMIN_SET|' /etc/nftabl
 grep -qF 'define ADMIN_HOSTS = $ADMIN_SET' /etc/nftables.conf"
 done
 msg "Administration allowed from $ADMIN_HOSTS_NFT"
+
+if provider_is_wireguard; then
+    CURRENT_STEP="wireguard endpoint in the pushed firewall"
+    ct_sh "$CT_B" "set -e
+sed -i 's|^define WG_ENDPOINT = .*|define WG_ENDPOINT = $WG_ENDPOINT|' /etc/nftables.conf
+sed -i 's|^define WG_PORT = .*|define WG_PORT = $WG_PORT|' /etc/nftables.conf
+grep -qF 'define WG_ENDPOINT = $WG_ENDPOINT' /etc/nftables.conf
+grep -qF 'define WG_PORT = $WG_PORT' /etc/nftables.conf"
+    msg "WireGuard endpoint $WG_ENDPOINT:$WG_PORT"
+
+    # Never stage the private key on the host: render it and feed ct_write on stdin. A dry
+    # run prints only the target path.
+    CURRENT_STEP="wireguard configuration"
+    msg "Writing /etc/wireguard/wg0.conf in CT $CT_B"
+    if $DRY_RUN; then
+        printf '  [dry-run] write /etc/wireguard/wg0.conf in CT %s (mode 600) from %s\n' \
+            "$CT_B" "$WG_CONFIG"
+    else
+        wg_config_render "$WG_CONFIG" false | ct_write "$CT_B" 600 /etc/wireguard/wg0.conf
+    fi
+fi
 
 # gateway/common changes journald configuration, so the running journal must pick it up.
 for ct in "$CT_A" "$CT_B"; do
@@ -708,14 +1059,26 @@ ct_sh "$CT_B" "/opt/AdGuardHome/AdGuardHome -s install"
 # ---------------------------------------------------------------- services
 CURRENT_STEP="services"
 msg "Enabling services in CT $CT_B"
-ct_sh "$CT_B" "set -e
+if provider_is_wireguard; then
+    ct_sh "$CT_B" "set -e
+systemctl daemon-reload
+systemctl enable tailscaled nftables udp-gro-forwarding AdGuardHome wg-quick@wg0
+systemctl start udp-gro-forwarding || true
+systemctl restart tailscaled
+systemctl start AdGuardHome
+systemctl start nftables
+systemctl start wg-quick@wg0 || printf '%s\n' 'wg-quick@wg0 did not start; check /etc/wireguard/wg0.conf and the provider endpoint' >&2"
+    msg "gw-exitwatch is not enabled: it only moves between Tailscale Mullvad add-on exit nodes"
+else
+    ct_sh "$CT_B" "set -e
 systemctl daemon-reload
 systemctl enable tailscaled nftables udp-gro-forwarding AdGuardHome gw-exitwatch
 systemctl start udp-gro-forwarding || true
 systemctl restart tailscaled
 systemctl start AdGuardHome
 systemctl start nftables"
-warn "gw-exitwatch is enabled but not started: it needs a working Tailscale login first"
+    warn "gw-exitwatch is enabled but not started: it needs a working Tailscale login first"
+fi
 
 msg "Enabling services in CT $CT_A"
 ct_sh "$CT_A" "set -e
@@ -736,18 +1099,18 @@ ct_sh "$CT_B" "printf 'nameserver 127.0.0.1\n' > /etc/resolv.conf"
 # ---------------------------------------------------------------- manual steps
 CURRENT_STEP="final output"
 ok "Gateway installed. Nothing was logged in to Tailscale and no auth key was used."
-cat <<EOF
+if provider_is_wireguard; then
+    cat <<EOF
 
 Manual steps, in order:
-  1. Log in vpn-b, enable the Mullvad add-on in the Tailscale admin console, then select a node:
+  1. Check the WireGuard tunnel, then log vpn-b in without an exit node:
+       pct exec $CT_B -- wg show wg0 latest-handshakes
        pct exec $CT_B -- /usr/local/sbin/gw-first-login
-       pct exec $CT_B -- tailscale set --exit-node=pt-lis-wg-201.mullvad.ts.net --exit-node-allow-lan-access=true
-       pct exec $CT_B -- systemctl restart gw-exitwatch
-     The firewall has no DNS path before the tunnel exists. gw-first-login inserts a temporary
-     rule at the top of vpn-b's inet gw output chain allowing UDP and TCP port 53 to the LAN
-     gateway only, runs tailscale up with the arguments you pass, and restores the ruleset
-     (systemctl restart nftables) on exit. Set GW_LAN_GATEWAY if the default route is not the
-     LAN gateway.
+     With wg0 up, vpn-b's DNS already works through the tunnel. gw-first-login also covers a
+     tunnel that is not up yet: it inserts temporary rules allowing TCP 443 to the two Quad9
+     DoH addresses and port 53 to the LAN gateway, runs tailscale up with the arguments you
+     pass, and restores the ruleset on exit. Set GW_LAN_GATEWAY if the default route is not
+     the LAN gateway.
   2. Log in vpn-a and approve it as an exit node in the admin console:
        pct exec $CT_A -- tailscale up --advertise-exit-node
   3. In Tailnet DNS, add vpn-b's Tailscale address as a nameserver with "Use with exit node":
@@ -759,3 +1122,28 @@ Manual steps, in order:
   Add more with --admin-host and a re-run, or edit that set. Password (never printed here):
        pct exec $CT_B -- cat /root/adguard-admin.txt
 EOF
+else
+    cat <<EOF
+
+Manual steps, in order:
+  1. Log in vpn-b, enable the Mullvad add-on in the Tailscale admin console, then select a node:
+       pct exec $CT_B -- /usr/local/sbin/gw-first-login
+       pct exec $CT_B -- tailscale set --exit-node=pt-lis-wg-201.mullvad.ts.net --exit-node-allow-lan-access=true
+       pct exec $CT_B -- systemctl restart gw-exitwatch
+     The firewall has no DNS path before the tunnel exists. gw-first-login inserts temporary
+     rules at the top of vpn-b's inet gw output chain allowing TCP 443 to the two Quad9 DoH
+     addresses and UDP and TCP port 53 to the LAN gateway only, runs tailscale up with the
+     arguments you pass, and restores the ruleset (systemctl restart nftables) on exit. Set
+     GW_LAN_GATEWAY if the default route is not the LAN gateway.
+  2. Log in vpn-a and approve it as an exit node in the admin console:
+       pct exec $CT_A -- tailscale up --advertise-exit-node
+  3. In Tailnet DNS, add vpn-b's Tailscale address as a nameserver with "Use with exit node":
+       pct exec $CT_B -- tailscale ip -4
+  4. On each client, choose vpn-a as the exit node, then check for leaks from the checkout:
+       bash tests/test18-leak-sweep.sh
+  AdGuard Home admin: http://$IP_B:3000, user admin. It answers only from ADMIN_HOSTS
+  in vpn-b's /etc/nftables.conf ($ADMIN_HOSTS_NFT; the host LAN address plus --admin-host).
+  Add more with --admin-host and a re-run, or edit that set. Password (never printed here):
+       pct exec $CT_B -- cat /root/adguard-admin.txt
+EOF
+fi
