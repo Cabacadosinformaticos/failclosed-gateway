@@ -1,5 +1,7 @@
 # Tailscale Mullvad Gateway
 
+[![CI](https://github.com/Cabacadosinformaticos/failclosed-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/Cabacadosinformaticos/failclosed-gateway/actions/workflows/ci.yml)
+
 A shared exit node for a Tailscale network. Every device that picks it as its exit node leaves
 the Internet through a Mullvad server, with DNS filtered by AdGuard Home, a kill switch that
 holds from boot, and nothing about the clients written to disk.
@@ -52,6 +54,32 @@ flowchart LR
 - **Smaller blast radius for changes.** The provider side can change (another Mullvad node,
   another provider) without touching what clients see.
 
+## Install
+
+On a Proxmox VE 9 host:
+
+```sh
+git clone https://github.com/Cabacadosinformaticos/failclosed-gateway.git
+bash failclosed-gateway/install/install.sh --dry-run   # show every step, change nothing
+bash failclosed-gateway/install/install.sh
+```
+
+The installer creates the transit bridge and both containers, installs Tailscale, AdGuard Home
+and every file under [`gateway/`](gateway/), then prints the steps that need a person: logging in
+to Tailscale, enabling the Mullvad add-on for `vpn-b`, approving `vpn-a` as exit node and setting
+the tailnet DNS. Details in [`install/README.md`](install/README.md).
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [Architecture](docs/architecture.md) | Packet and DNS paths, boot order, behaviour on each failure |
+| [Threat model](docs/threat-model.md) | Assets, adversaries, STRIDE per component, residual risks |
+| [Design decisions](docs/design-decisions.md) | Why each choice, and what it costs |
+| [Testing methodology](docs/testing-methodology.md) | How the tests are built and how to run them |
+| [VPN providers](docs/vpn-providers.md) | The Mullvad add-on against other providers, several exits at once |
+| [Initial report](docs/reports/relatorio-inicial.pdf) | Our project proposal for the course (Portuguese) |
+
 ## What the tests show
 
 Every claim above is measured. Scripts are in [`tests/`](tests/), raw outputs and screenshots in
@@ -68,6 +96,7 @@ Every claim above is measured. Scripts are in [`tests/`](tests/), raw outputs an
 | Retention (10): canary domains after reboot, on disk and raw volume | 0 traces |
 | Throughput (20): gateway vs the Mullvad node on the laptop | 1 371 vs 718 Mbit/s median, 29 vs 28 ms |
 | Two clients at once (11) | 1 074 + 402 Mbit/s, phone at its Wi-Fi ceiling |
+| CI (every push) | Both real firewalls loaded in network namespaces: 9 kill-switch cases pass |
 
 ## The QUIC finding
 
@@ -97,8 +126,11 @@ gateway/
   ct-310-vpn-a/    nftables, sysctl, policy routing (gw-routing), CAKE (gw-shaping)
   ct-311-vpn-b/    nftables, sysctl, AdGuard Home example config, gw-exitwatch
   host/            weekly TRIM of both containers on the Proxmox host
+install/           one-command installer for Proxmox VE
 tests/             test scripts, numbered as in the test plan
+tests/ci/          kill-switch test in network namespaces, run by GitHub Actions
 results/           raw outputs and screenshots, named by date and test
+docs/              architecture, threat model, decisions, methodology, providers, reports
 ```
 
 ## Known limits
