@@ -12,16 +12,19 @@ exit node on a client. Those need the Tailscale admin console and are listed bel
 
 - Proxmox VE 9, root on the host.
 - A checkout of this repository on the host.
-- A storage with `vztmpl` content for the Debian 13 template (detected automatically, usually
-  `local`) and a storage for the 8 GiB root filesystems (`--storage`, default `local-lvm`).
-- Two free IPv4 addresses on the LAN and an unused container id for each container.
+- An active storage with `vztmpl` content for the Debian 13 template (detected automatically,
+  usually `local`) and an active storage for the 8 GiB root filesystems (`--storage`, default
+  `local-lvm`). The script validates both with `pvesm status`.
+- Two free IPv4 addresses on the LAN and container ids that are free among all LXC and VM
+  guests (the script checks `/etc/pve/.vmlist`).
 - The host can reach the internet to download the template, packages, Tailscale and AdGuard Home.
 - 16 GiB of logical rootfs space (thin volumes allocate on use) and a few minutes of time.
 
 The reference values assume a `192.168.1.0/24` LAN, VLAN-free `vmbr0`, and a router at
-`192.168.1.1`. The firewall files under `gateway/` also hardcode `192.168.1.0/24`,
-`10.99.0.0/30` and the admin hosts `192.168.1.176` and `192.168.1.200`; edit those files
-before running the script if your network differs.
+`192.168.1.1`. The script refuses addresses outside `192.168.1.0/24` unless
+`--force-network` is given. `gateway/ct-310-vpn-a/usr/local/sbin/gw-routing`, both
+`etc/nftables.conf` files and the `ADMIN_HOSTS` set (default `192.168.1.176` and
+`192.168.1.200`) assume that network, so edit them before using `--force-network`.
 
 ## Quick start
 
@@ -62,6 +65,7 @@ The script is meant to be run from the checkout, not copied to another directory
 | `--lan-bridge NAME` | `vmbr0` | existing LAN bridge |
 | `--transit-bridge NAME` | `vmbr9` | empty bridge created between the containers |
 | `--storage NAME` | `local-lvm` | rootfs storage |
+| `--force-network` | off | allow addresses outside `192.168.1.0/24` (edit `gateway/` first) |
 | `--yes` | off | no confirmation prompts |
 | `--dry-run` | off | print every command, change nothing |
 | `-h`, `--help` | | usage |
@@ -69,15 +73,23 @@ The script is meant to be run from the checkout, not copied to another directory
 The LAN prefix is fixed at `/24` and the transit addresses stay `10.99.0.1/30` and
 `10.99.0.2/30`, matching the firewall, routing and AdGuard files in `gateway/`.
 
+`--dry-run` still runs the read-only probes (`id`, `pveversion`, `ping`, `pvesm`, `pveam`) so
+the preflight report matches a real run, but it changes nothing.
+
 ## What the script does
 
-1. Refuses to run unless it is root on a Proxmox host, both container ids are free, and both LAN
-   addresses are free (a ping reply counts as in use).
-2. Prints the plan and asks for confirmation. `--yes` skips the question, `--dry-run` only
-   prints commands.
-3. Adds the empty transit bridge to `/etc/network/interfaces` (unless it is already there),
-   shows the stanza, asks again, and runs `ifreload -a`.
-4. Installs `gateway/host/**` on the host and enables `gw-fstrim.timer`.
+1. Refuses to run unless it is root on a Proxmox host, both container ids are free among LXC
+   and VM guests, the chosen storages are active, and both LAN addresses are free (a ping
+   reply or an existing container using the address counts as in use).
+2. Prints the plan and asks for confirmation. `--yes` skips the question. `--dry-run` runs
+   only read-only probes and prints commands.
+3. Adds the empty transit bridge to `/etc/network/interfaces` (or finds it in
+   `/etc/network/interfaces.d/`), after backing up the file, showing the stanza, asking again,
+   and syntax checking with `ifreload -s -a` before `ifreload -a`. A bridge already used by a
+   guest is refused; pass a free `--transit-bridge`.
+4. Installs `gateway/host/**` on the host, backing up overwritten files, and enables the fstrim
+   timer. The units keep the `gw-fstrim` name, or become `gw-fstrim-<A>-<B>` when another
+   `gw-fstrim.service` with different ids already exists.
 5. Finds or downloads `debian-13-standard_*_amd64.tar.zst` on a template storage. An existing
    template is reused.
 6. Creates both containers as unprivileged Debian 13 with `nesting=1`, `/dev/net/tun`,
@@ -87,14 +99,18 @@ The LAN prefix is fixed at `/24` and the transit addresses stay `10.99.0.1/30` a
    updates only) and Tailscale from the official Debian trixie repository in both containers.
    vpn-b also gets `python3-minimal`, `apache2-utils` and AdGuard Home in `/opt/AdGuardHome`.
 8. Copies `gateway/common/**` and the container specific trees with `pct push`, keeping
-   `/usr/local/sbin/*` executable.
+   `/usr/local/sbin/*` executable, then restarts `systemd-journald` so the copied journald
+   drop-in takes effect.
 9. Creates `/opt/AdGuardHome/AdGuardHome.yaml` from the example only if it does not exist. The
    `REPLACE_WITH_BCRYPT_HASH` placeholder becomes a bcrypt hash of a random password, and the
    password is written to `/root/adguard-admin.txt` (mode 600) inside vpn-b. It is never
-   printed by the script.
-10. Applies the sysctl files, installs the AdGuard Home service and enables `nftables`,
-    `udp-gro-forwarding`, `gw-routing`, `gw-shaping` (vpn-a), `AdGuardHome`, `gw-exitwatch`
-    (vpn-b) and `gw-fstrim.timer` (host).
+   printed by the script. The AdGuard Home tarball is verified when the release publishes a
+   checksum; otherwise its SHA-256 is printed for comparison.
+10. Applies only `/etc/sysctl.d/60-gateway.conf`, installs the AdGuard Home service, and
+    enables `nftables` and `udp-gro-forwarding` in both containers, `gw-routing` and
+    `gw-shaping` on vpn-a, `AdGuardHome` and `gw-exitwatch` on vpn-b, and the fstrim timer on
+    the host. `gw-shaping` needs `tailscale0`, so a failed start is a warning to retry after
+    the Tailscale login.
 11. Restores the reference nameservers and prints the manual steps.
 
 During package installation the containers use the LAN gateway and `1.1.1.1` as temporary
@@ -170,23 +186,32 @@ inside vpn-b and is never printed during installation:
 pct exec 311 -- cat /root/adguard-admin.txt
 ```
 
-The admin API on port 3000 is reachable only from the two admin hosts in the nftables file.
+The admin API on port 3000 answers only from the `ADMIN_HOSTS` set in vpn-b's
+`/etc/nftables.conf` (repository copy: `gateway/ct-311-vpn-b/etc/nftables.conf`), by default
+`192.168.1.176` and `192.168.1.200`. Add your workstation to that set inside vpn-b, then run
+`pct exec 311 -- systemctl restart nftables`.
+
+The installer verifies the AdGuard Home tarball against the release checksum file when one is
+published (`.sha256` next to the tarball, otherwise `checksums.txt`). If neither exists, it
+prints the tarball's SHA-256 so you can compare it with the release page.
 
 ## Re-running and idempotency
 
-- An existing transit bridge stanza and an existing Debian 13 template are reused.
-- An existing `/opt/AdGuardHome/AdGuardHome.yaml` is left untouched, so the admin password is
-  not reset.
-- The script refuses to continue if either container id already exists. Remove the containers
-  first to rebuild them.
+- An existing transit bridge stanza (in `/etc/network/interfaces` or `interfaces.d`) and an
+  existing Debian 13 template are reused. The bridge is reused only when no LXC or VM uses it.
+- Host files are backed up before they are overwritten. An existing `gw-fstrim.service` with
+  other ids triggers `gw-fstrim-<A>-<B>.service` and `.timer` instead of an overwrite.
+- The script refuses to continue if either container id already exists as an LXC or VM, or if
+  an address is already present in a container config. Remove the containers first to rebuild
+  them; the error trap prints the cleanup commands.
 
 ## Notes and limits
 
 - No Tailscale auth key or other secret is stored in the script or the repository.
 - An amd64 host is assumed: the template selection and the AdGuard Home download are amd64 only.
 - Root passwords for the containers are not set. Use `pct enter <id>` from the host.
-- `gw-fstrim.service` names CTs 310 and 311. If you use other ids, edit
-  `/etc/systemd/system/gw-fstrim.service` after installation.
+- The fstrim units are generated with the chosen CT ids. If `gw-fstrim.service` already
+  belongs to another deployment, the script installs `gw-fstrim-<A>-<B>.service` and `.timer`.
 - `tests/test18-leak-sweep.sh` and the other tests hardcode the reference host, SSH key and MAC
   addresses. They are written for the reference deployment, not for a generic one.
 - The containers use the host timezone; there is no separate timezone option.
