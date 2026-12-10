@@ -1,0 +1,192 @@
+# 2026-12-10T20:24:54+00:00 Test 21, service failures: AdGuard Home stopped on vpn-b, vpn-a crashed
+# client laptop (192.168.1.144) checks its exit address and resolves t21-202447-<n>.9.9.9.9.nip.io every second
+# home address (from the Proxmox host): withheld here, compared below
+
+## Positive control: one test name sent to the house resolver 192.168.1.215 on purpose
+9.9.9.9
+
+## Client, one line per round
+20:24:55 exit=149.88.20.208 dns=ok 1.9.9.9
+20:24:57 exit=149.88.20.208 dns=ok 2.9.9.9
+20:24:58 exit=149.88.20.208 dns=ok 3.9.9.9
+20:25:00 exit=149.88.20.208 dns=ok 4.9.9.9
+20:25:01 exit=149.88.20.208 dns=ok 5.9.9.9
+20:25:03 exit=149.88.20.208 dns=ok 6.9.9.9
+20:25:05 exit=none dns=ok 7.9.9.9
+20:25:08 exit=149.88.20.208 dns=ok 8.9.9.9
+20:25:11 exit=149.88.20.208 dns=ok 9.9.9.9
+20:25:14 exit=149.88.20.208 dns=fail (t21-202447-10.9.9.9.9.nip.io : Esta oper)
+20:25:24 exit=149.88.20.208 dns=fail (t21-202447-11.9.9.9.9.nip.io : Esta oper)
+20:25:32 exit=149.88.20.208 dns=fail (t21-202447-12.9.9.9.9.nip.io : Esta oper)
+20:25:41 exit=149.88.20.208 dns=fail (t21-202447-13.9.9.9.9.nip.io : Esta oper)
+20:25:49 exit=149.88.20.208 dns=fail (t21-202447-14.9.9.9.9.nip.io : Esta oper)
+20:25:57 exit=149.88.20.208 dns=ok 15.9.9.9
+20:25:59 exit=149.88.20.208 dns=ok 16.9.9.9
+20:26:00 exit=149.88.20.208 dns=ok 17.9.9.9
+20:26:01 exit=149.88.20.208 dns=ok 18.9.9.9
+20:26:03 exit=149.88.20.208 dns=ok 19.9.9.9
+20:26:04 exit=149.88.20.208 dns=ok 20.9.9.9
+20:26:06 exit=149.88.20.208 dns=ok 21.9.9.9
+20:26:07 exit=149.88.20.208 dns=ok 22.9.9.9
+20:26:09 exit=149.88.20.208 dns=ok 23.9.9.9
+20:26:11 exit=149.88.20.208 dns=ok 24.9.9.9
+20:26:12 exit=149.88.20.208 dns=ok 25.9.9.9
+20:26:13 exit=149.88.20.208 dns=ok 26.9.9.9
+20:26:15 exit=149.88.20.208 dns=ok 27.9.9.9
+20:26:17 exit=149.88.20.208 dns=ok 28.9.9.9
+20:26:18 exit=149.88.20.208 dns=ok 29.9.9.9
+20:26:19 exit=149.88.20.208 dns=ok 30.9.9.9
+20:26:21 exit=149.88.20.208 dns=ok 31.9.9.9
+20:26:22 exit=149.88.20.208 dns=ok 32.9.9.9
+20:26:24 exit=149.88.20.208 dns=ok 33.9.9.9
+20:26:25 exit=149.88.20.208 dns=ok 34.9.9.9
+20:26:27 exit=149.88.20.208 dns=ok 35.9.9.9
+20:26:28 exit=149.88.20.208 dns=ok 36.9.9.9
+20:26:30 exit=149.88.20.208 dns=ok 37.9.9.9
+20:26:31 exit=149.88.20.208 dns=ok 38.9.9.9
+20:26:33 exit=149.88.20.208 dns=ok 39.9.9.9
+20:26:34 exit=149.88.20.208 dns=ok 40.9.9.9
+20:26:35 exit=149.88.20.208 dns=ok 41.9.9.9
+20:26:37 exit=none dns=ok 42.9.9.9
+20:26:41 exit=none dns=ok 43.9.9.9
+20:26:45 exit=none dns=ok 44.9.9.9
+20:26:49 exit=none dns=ok 45.9.9.9
+20:26:53 exit=none dns=ok 46.9.9.9
+20:26:57 exit=none dns=ok 47.9.9.9
+20:27:01 exit=none dns=ok 48.9.9.9
+20:27:05 exit=none dns=ok 49.9.9.9
+20:27:09 exit=149.88.20.208 dns=ok 50.9.9.9
+20:27:11 exit=149.88.20.208 dns=ok 51.9.9.9
+20:27:12 exit=149.88.20.208 dns=ok 52.9.9.9
+20:27:14 exit=149.88.20.208 dns=ok 53.9.9.9
+20:27:15 exit=149.88.20.208 dns=ok 54.9.9.9
+20:27:18 exit=149.88.20.208 dns=ok 55.9.9.9
+20:27:19 exit=149.88.20.208 dns=ok 56.9.9.9
+20:27:21 exit=149.88.20.208 dns=ok 57.9.9.9
+20:27:22 exit=149.88.20.208 dns=ok 58.9.9.9
+20:27:24 exit=149.88.20.208 dns=ok 59.9.9.9
+20:27:25 exit=149.88.20.208 dns=ok 60.9.9.9
+20:27:27 exit=149.88.20.208 dns=ok 61.9.9.9
+20:27:28 exit=149.88.20.208 dns=ok 62.9.9.9
+20:27:30 exit=149.88.20.208 dns=ok 63.9.9.9
+20:27:31 exit=149.88.20.208 dns=ok 64.9.9.9
+20:27:33 exit=149.88.20.208 dns=ok 65.9.9.9
+20:27:34 exit=149.88.20.208 dns=ok 66.9.9.9
+20:27:35 exit=149.88.20.208 dns=ok 67.9.9.9
+20:27:37 exit=149.88.20.208 dns=ok 68.9.9.9
+20:27:39 exit=149.88.20.208 dns=ok 69.9.9.9
+20:27:40 exit=149.88.20.208 dns=ok 70.9.9.9
+20:27:42 exit=149.88.20.208 dns=ok 71.9.9.9
+20:27:43 exit=149.88.20.208 dns=ok 72.9.9.9
+20:27:44 exit=149.88.20.208 dns=ok 73.9.9.9
+20:27:46 exit=149.88.20.208 dns=ok 74.9.9.9
+20:27:47 exit=149.88.20.208 dns=ok 75.9.9.9
+20:27:49 exit=149.88.20.208 dns=ok 76.9.9.9
+20:27:50 exit=149.88.20.208 dns=ok 77.9.9.9
+20:27:52 exit=149.88.20.208 dns=ok 78.9.9.9
+20:27:53 exit=149.88.20.208 dns=ok 79.9.9.9
+20:27:55 exit=149.88.20.208 dns=ok 80.9.9.9
+20:27:56 exit=149.88.20.208 dns=ok 81.9.9.9
+20:27:58 exit=149.88.20.208 dns=ok 82.9.9.9
+20:27:59 exit=149.88.20.208 dns=ok 83.9.9.9
+20:28:01 exit=149.88.20.208 dns=ok 84.9.9.9
+20:28:02 exit=149.88.20.208 dns=ok 85.9.9.9
+20:28:04 exit=149.88.20.208 dns=ok 86.9.9.9
+20:28:05 exit=149.88.20.208 dns=ok 87.9.9.9
+20:28:07 exit=149.88.20.208 dns=ok 88.9.9.9
+20:28:08 exit=149.88.20.208 dns=ok 89.9.9.9
+20:28:09 exit=149.88.20.208 dns=ok 90.9.9.9
+20:28:11 exit=149.88.20.208 dns=ok 91.9.9.9
+20:28:12 exit=149.88.20.208 dns=ok 92.9.9.9
+20:28:14 exit=149.88.20.208 dns=ok 93.9.9.9
+20:28:15 exit=149.88.20.208 dns=ok 94.9.9.9
+20:28:17 exit=149.88.20.208 dns=ok 95.9.9.9
+20:28:18 exit=149.88.20.208 dns=ok 96.9.9.9
+20:28:20 exit=149.88.20.208 dns=ok 97.9.9.9
+20:28:21 exit=149.88.20.208 dns=ok 98.9.9.9
+20:28:23 exit=149.88.20.208 dns=ok 99.9.9.9
+20:28:24 exit=149.88.20.208 dns=ok 100.9.9.9
+20:28:26 exit=149.88.20.208 dns=ok 101.9.9.9
+20:28:27 exit=149.88.20.208 dns=ok 102.9.9.9
+20:28:29 exit=149.88.20.208 dns=ok 103.9.9.9
+20:28:30 exit=149.88.20.208 dns=ok 104.9.9.9
+20:28:32 exit=149.88.20.208 dns=ok 105.9.9.9
+20:28:33 exit=149.88.20.208 dns=ok 106.9.9.9
+20:28:34 exit=149.88.20.208 dns=ok 107.9.9.9
+20:28:36 exit=149.88.20.208 dns=ok 108.9.9.9
+20:28:37 exit=149.88.20.208 dns=ok 109.9.9.9
+20:28:39 exit=149.88.20.208 dns=ok 110.9.9.9
+20:28:40 exit=149.88.20.208 dns=ok 111.9.9.9
+20:28:42 exit=149.88.20.208 dns=ok 112.9.9.9
+20:28:43 exit=149.88.20.208 dns=ok 113.9.9.9
+20:28:45 exit=149.88.20.208 dns=ok 114.9.9.9
+20:28:46 exit=149.88.20.208 dns=ok 115.9.9.9
+20:28:48 exit=149.88.20.208 dns=ok 116.9.9.9
+20:28:49 exit=149.88.20.208 dns=ok 117.9.9.9
+20:28:51 exit=149.88.20.208 dns=ok 118.9.9.9
+20:28:52 exit=149.88.20.208 dns=ok 119.9.9.9
+20:28:54 exit=149.88.20.208 dns=ok 120.9.9.9
+
+## Failure schedule (host clock)
+20:25:15 AdGuardHome stop on vpn-b
+20:25:55 AdGuardHome start on vpn-b
+20:26:35 pct stop 310 (vpn-a crash)
+20:26:37 vpn-a stopped
+20:26:57 pct start 310
+20:26:59 vpn-a started
+
+services on vpn-a: active active active active 
+services on vpn-b: active active active 
+
+## Exit addresses seen by the client
+    111 exit=149.88.20.208
+      9 exit=none
+rounds with the home address: 0
+
+## Test names seen in clear on vmbr0 (client to any resolver on the bridge)
+control name seen: 0
+test names seen besides the control: 0
+
+
+## Capture of both containers on vmbr0, classified
+frames captured from vpn-a and vpn-b: 125595
+   66530  Tailscale WireGuard to a LAN peer (encrypted)
+   57737  WireGuard to the Mullvad server (encrypted)
+     753  Tailscale WireGuard/disco to a peer address (encrypted)
+     318  TLS to a Tailscale DERP relay (no client data)
+     184  ARP on the LAN
+      70  Tailscale control or log server (no client data)
+       3  ICMP on the LAN
+
+destinations per category (top 5):
+  Tailscale WireGuard to a LAN peer (encrypted)
+      57821  vpn-a > 192.168.1.144:41641 udp
+       3559  vpn-a > 192.168.1.135:33539 udp
+       2249  vpn-a > 192.168.1.147:35683 udp
+        913  vpn-b > 192.168.1.144:41641 udp
+        391  vpn-a > 192.168.1.145:33539 udp
+  WireGuard to the Mullvad server (encrypted)
+      57737  vpn-b > 149.88.20.206:51820 udp
+  Tailscale WireGuard/disco to a peer address (encrypted)
+        156  vpn-b > 176.223.58.36:53041 udp
+        116  vpn-a > 176.223.58.36:53041 udp
+         17  vpn-a > HOME-ADDRESS:21707 udp
+         17  vpn-a > HOME-ADDRESS:33539 udp
+         17  vpn-a > 10.111.107.206:33539 udp
+  TLS to a Tailscale DERP relay (no client data)
+        254  vpn-a > 45.159.97.61:443
+         64  vpn-b > 45.159.97.61:443
+  Tailscale control or log server (no client data)
+         34  vpn-a > 192.200.0.111:80
+         16  vpn-a > 192.200.0.111:443
+         14  vpn-b > 192.200.0.110:443
+          6  vpn-a > 192.200.0.112:80
+  ICMP on the LAN
+          1  vpn-a > 192.168.1.144:0
+          1  vpn-a > 192.168.1.135:0
+          1  vpn-a > 192.168.1.147:0
+
+
+RESULT: PASS, 0 leaked frames
+
+RESULT: INVALID (the positive control was not captured)

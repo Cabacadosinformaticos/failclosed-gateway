@@ -1,0 +1,15 @@
+# 2026-12-10 Test 21 run 1, note on the client DNS capture (tcpdump -nn -r /tmp/t21-dns.pcap on the Proxmox host)
+# Filter: src host 192.168.1.144 and port 53, on vmbr0, 20:24:54 to about 20:29 UTC.
+# Run 1 is invalid as a test of the test names: its positive control used Resolve-DnsName -Server,
+# which follows Tailscale's NRPT rule and never reached the house resolver. Run 2 uses nslookup.
+
+The capture held two frames, both outside the test names:
+
+20:25:45.277288 IP 192.168.1.144.50392 > 192.168.1.215.53: AAAA? <site visited on the client, withheld>
+20:25:45.277313 IP 192.168.1.144.50392 > 192.168.1.215.53: A? <same name>
+
+At 20:25:45 AdGuard Home on vpn-b was stopped (20:25:15 to 20:25:55). The query went in clear
+from the laptop to the house resolver (192.168.1.215), which resolves through the home connection.
+Microsoft Edge was the browser open on the client. The test names resolved with Resolve-DnsName and
+with the system resolver (run 2) never went there: the fallback came from a program with its own
+DNS handling, not from the Windows resolver.

@@ -15,8 +15,8 @@ nftables 1.1.3. The clients are a Windows laptop and an Android phone, both on t
 the phone on mobile data in test 12 (12 December). Measurements against public servers (proof.ovh.net,
 bash.ws) add variance. The research notes are dated 11 to 14 November and the test plan was drafted
 on 14 November (`docs/notes/plano-testes-rascunho.md`). The prototype was built on 14 November and tests 1 to 17 ran on
-15 November, tests 18 to 20 on 30 November, and on 2 December we hardened the configuration and
-reran tests 3, 5, 10, 14, 15, 17 and 18.
+15 November, tests 18 to 20 on 30 November, and on 2 December we hardened the configuration, reran
+tests 3, 5, 10, 14, 15, 17 and 18. Test 21 ran on 10 December.
 
 **Captures outside the containers.** A capture inside a container shows what its network stack
 reports. We run `tcpdump` on the Proxmox host, on the bridge `vmbr0`, so we see what leaves the
@@ -27,14 +27,18 @@ MAC addresses (so IPv6, ARP and LAN traffic count too), and classify each one. O
 tunnel traffic, Tailscale coordination (control, log and DERP servers, recognised by address, by an
 ARIN block registered to Tailscale Inc. or by TLS server name), LAN housekeeping and replies to
 administration are allowed. Everything else is a leak and fails the test. An empty capture fails
-too. Tests 5, 17 and 18 use this criterion (2 December runs). Tests 4 and 16 (15 November) counted
+too. Tests 5, 17, 18 and 21 use this criterion (2 and 10 December runs). Tests 4 and 16 (15 November) counted
 packets to the test destinations.
 
 **The tests can fail.** Test 18 has a positive control: before the sweep, three UDP frames are
 deliberately allowed out of `vpn-a` to the LAN gateway and the classifier must report them as leaks
 (it did, 3 of 3). The CI kill-switch test gives every case a listener, so a connection succeeds when
 the firewall does not block it, and ends with a negative control that removes the gateway tables and
-requires the blocked cases to get through.
+requires the blocked cases to get through. Test 21 has a positive control too: one test name is sent
+on purpose to the house resolver with `nslookup`, and the capture of the client's DNS on `vmbr0`
+must show it. `Resolve-DnsName -Server` is not a valid way to send it: on Windows it follows
+Tailscale's NRPT rule (the name resolution policy table) and never reaches the server it is given.
+Run 1 of test 21 used it, so its control was never captured and the run does not count.
 
 **Failure injection.** We break the chain on purpose and watch the bridge:
 
@@ -47,6 +51,8 @@ requires the blocked cases to get through.
 | Transit link down | `ip link set eth1 down` on `vpn-a` | 4d |
 | Route change under a live flow | restart `gw-routing`, remove the exit node mid-download | 16 |
 | Reboot and shutdown | `pct reboot` of both containers during a run | 5 |
+| AdGuard Home stopped | `systemctl stop AdGuardHome` on `vpn-b` for 40 s, then start | 21 |
+| `vpn-a` crash | `pct stop 310` on the host, start 21 s later | 21 |
 
 **Canary domains.** For retention (test 10) we query three unique names built from a timestamp, so
 no earlier run can match. We then search the files, the journal and the raw logical volume of
@@ -89,6 +95,7 @@ Redirect each script's output to a file to keep it.
 | facts | client, Git Bash | `bash tests/collect-gateway-facts.sh` (read-only: versions, filter lists, journal, rule counts) |
 | 19 | client, Git Bash | `test19-quic-services.sh start <client-address>`, then `open`, use the services, `close`, `report` |
 | 20 | client, Git Bash | `bash tests/test20-comparison.sh` (calls `test20-measure.py` and `test20-reference.py`, restores `vpn-a` as exit node) |
+| 21 | client, Git Bash, `vpn-a` as exit node | `PVE_HOST=root@<host-address> bash tests/test21-service-failures.sh` (calls `test21-client.ps1`, stops and restarts AdGuard Home and `vpn-a`; the client has no Internet for about 27 s) |
 
 Tests 1, 2, 3, 6, 7, 8 and 9 have no script. We run them by hand with browser leak pages
 (am.i.mullvad.net, ipleak.net, browserleaks.com, test-ipv6.com, adblock.turtlecute.org), `dig`
@@ -120,6 +127,7 @@ Test 17 runs `gw-exitwatch` with a 60 s retry through a temporary drop-in and re
 | 18 Leak sweep | 15 of 15 probes as expected with the tunnel up and down, 0 leaked frames, positive control caught | 0 of 20 248 (0 of 9 446 in the first run), control 3 of 3 |
 | 19 QUIC per service | Measurement, no threshold | Google 0, TikTok's CDN 335 too big |
 | 20 Comparison | Measurement, no threshold | 1 371 against 718 Mbit/s |
+| 21 Service failures | Exit address never the home address, no test name in clear to the house resolver (positive control seen), 0 leaked frames, with AdGuard Home stopped and `vpn-a` crashed | Run 2: DNS failed about 40 s, no Internet about 27 s, 0 rounds with the home address, control seen once, 0 test names besides it, 0 of 196 581 frames |
 
 Our original criterion for test 11 was a Jain index of at least 0.9. With two clients the raw index
 is 0.829, because the phone reaches its Wi-Fi ceiling at 402 Mbit/s while the laptop takes 1 074
@@ -145,6 +153,12 @@ We discard a run only when the measurement itself was wrong, and we say so in
 - **Test 18, first attempt on 2 December.** The capture file was not overwritten, so the
   classification was not of that run. Every capture now starts by deleting its file, and `tcpdump`
   runs with `-Z root`.
+- **Test 21, run 1.** Its positive control used `Resolve-DnsName -Server`, which follows Tailscale's
+  NRPT rule and never reached the house resolver, so the control was not captured. The other numbers
+  were close to run 2 (DNS failed about 43 s, no Internet about 32 s, 0 of 125 595 frames). We kept
+  the run because its client DNS capture held one clear query from the laptop to the house resolver
+  while AdGuard Home was stopped: A and AAAA for a site visited in the browser (Edge was open), name
+  withheld. The test names never went there. Run 2 sends the control with `nslookup` and passes.
 - **Test 11, laptop alone.** The laptop's download had a 35 s limit and stopped after 6 s of its
   phase. The limit is 60 s now. The single-client rate comes from test 20.
 

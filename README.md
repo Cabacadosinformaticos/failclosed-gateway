@@ -95,6 +95,7 @@ Every claim above is measured. Scripts are in [`tests/`](tests/), raw outputs an
 | WebRTC (3, 18): address seen over STUN | only the Mullvad exit |
 | Tunnel failures (4), established flows (16) | 0 packets to the test destinations |
 | Boot (5): both containers rebooted under a client, after the shutdown fix | 0 leaked of 29 862 and of 46 890 frames; 4 of 104 and 2 of 107 page requests failed during the reboot |
+| Service failures (21): AdGuard Home stopped 40 s, then `vpn-a` crashed | DNS failed about 40 s and the exit stayed Mullvad; no Internet about 27 s; home address never seen; 0 leaked of 196 581 frames. A browser on the client sent one clear query to the house resolver in an earlier run (see the threat model) |
 | Exit failover (17): Lisbon blocked | Madrid after 55 s, back to Lisbon when it returns; 0 leaked of 45 897 frames |
 | Filtering (7): turtlecute ad and tracker hosts | 126 of 126 blocked; 145 of 146 essential hosts resolve, the other is Quad9's DoH name, blocked on purpose |
 | Retention (10): canary domains after reboot, on disk and raw volume | 0 traces |

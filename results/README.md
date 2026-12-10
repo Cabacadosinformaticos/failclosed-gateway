@@ -28,6 +28,7 @@ counts) are in `outputs/2026-12-02_gateway-facts.txt`.
 | 18 | Leak sweep | Pass. 15 of 15 probes with the tunnel up and down. First run (30 Nov): 0 leaked of 9 446 frames. Run with a positive control (2 Dec): 3 frames let out on purpose were classified as leaks (3 of 3), then 0 leaked of 20 248 frames. `tailscaled` stopped on `vpn-b` for 55 s, traffic back through `pt-lis-wg-201` 2 s after it started | `outputs/2026-11-30_test18_*`, `outputs/2026-12-02_test18_*` |
 | 19 | QUIC per service | Laptop browser: 0 datagrams too big. Phone, 10 minutes: Google 23 182 server packets and 0 too big; ByteDance (TikTok) 3 669 and 335 too big | `outputs/2026-11-30_test19_*` |
 | 20 | Gateway vs Mullvad node vs no VPN | Medians over three rounds: gateway 1 371 Mbit/s (542 to 1 402) and 29 ms; Mullvad node on the laptop 718 Mbit/s (561 to 739) and 28 ms; no VPN 1 970 Mbit/s (1 933 to 1 973) and 4 ms. The gateway was faster in two of the three rounds | `outputs/2026-11-30_test20_*` |
+| 21 | AdGuard Home stopped on `vpn-b`, then `vpn-a` crashed (`pct stop`) | Pass on run 2 (14 Dec). AdGuard Home stopped 20:31:25 to 20:32:05: the client's name lookups failed from 20:31:26 to 20:32:05 (about 40 s) and the exit stayed Mullvad (149.88.20.208). `vpn-a` stopped 20:32:46, started 20:33:07: no Internet from 20:32:46 to 20:33:13 (about 27 s, 6 rounds without an exit address); DNS kept working, because the client reaches `vpn-b`'s DNS directly over the tailnet, not through `vpn-a`. 0 rounds with the home address. Positive control (a test name sent with `nslookup` to the house resolver 192.168.1.215) seen once; test names seen on the bridge besides it: 0. Classifier: 0 leaked of 196 581 frames from both containers. Services active again on both containers at the end. Run 1 does not count: its positive control used `Resolve-DnsName -Server`, which follows Tailscale's NRPT rule and never reached the house resolver (same timings otherwise: DNS failed about 43 s, no Internet about 32 s, 0 leaked of 125 595 frames). Its client DNS capture held one query, A and AAAA for a site visited in Microsoft Edge, sent in clear to the house resolver at 20:25:45 while AdGuard Home was stopped (see the threat model, residual risks). The name is withheld | `outputs/2026-12-10_test21_service-failures-run2.txt`, `outputs/2026-12-10_test21_service-failures-run1.txt`, `outputs/2026-12-10_test21_run1-clear-query.txt` |
 
 Test 13 (limiting the exit node to the team with a tailnet policy) was dropped from the scope.
 
@@ -38,10 +39,11 @@ Test 13 (limiting the exit node to the team with a tailnet policy) was dropped f
 - One leak criterion. Every frame both containers put on the bridge is classified. Only encrypted
   tunnel traffic, Tailscale coordination (control, log and DERP servers, recognised by address,
   ARIN block registered to Tailscale Inc. or TLS server name) and LAN housekeeping are allowed.
-  Everything else is a leak and fails the test. An empty capture fails too. Tests 5, 17 and 18 use
-  it (2 December runs). Tests 4 and 16 (15 November) counted packets to the test destinations.
+  Everything else is a leak and fails the test. An empty capture fails too. Tests 5, 17, 18 and 21
+  use it (2 and 10 December runs). Tests 4 and 16 (15 November) counted packets to the test destinations.
 - The tests can fail. Test 18 has a positive control: three UDP frames deliberately allowed out of
-  `vpn-a` to the LAN gateway must be classified as leaks (3 of 3). The CI kill-switch test gives
+  `vpn-a` to the LAN gateway must be classified as leaks (3 of 3). Test 21 has one too: a test name
+  sent on purpose to the house resolver with `nslookup` must show up in the client DNS capture. The CI kill-switch test gives
   every case a listener, so a connection succeeds when the firewall does not block it, and ends
   with a negative control that removes the rules and requires the blocked cases to get through.
 - Comparisons of throughput (tests 11 and 20) alternate the setups over three rounds, so a change
@@ -55,5 +57,8 @@ Test 13 (limiting the exit node to the team with a tailnet policy) was dropped f
   instead of the path. On 2 December, a test 18 run was discarded because its capture file was not
   overwritten, so the classification was not of that run. Every capture now starts by deleting its
   file, and `tcpdump` runs with `-Z root`.
+- Test 21 run 1 does not count: its positive control never reached the house resolver, because
+  `Resolve-DnsName -Server` follows Tailscale's NRPT rule on Windows. The run is kept because its
+  DNS capture caught one clear query from the browser. Run 2 sends the control with `nslookup`.
 - Kept as evidence: test 5 run 1 (the `gw-routing` start order) and run 3 (the shutdown window).
   Both found defects that were then fixed.

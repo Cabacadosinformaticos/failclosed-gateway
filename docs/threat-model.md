@@ -82,7 +82,10 @@ nothing about clients on disk (test 10).
 | `vpn-a`, `vpn-b` | I: shutdown window without rules | The ruleset stays loaded until shutdown ends (no flush on stop). `tailscaled` and `gw-routing` require `nftables.service` | 5 (runs 3 to 5) |
 | `vpn-b` | E: a marked socket sends data outside the tunnel | Mark accepted only on UDP source port 41641, TCP 80 and 443, UDP 3478 | 14 |
 | `vpn-b` | D: the Lisbon exit fails | `gw-exitwatch` moves to Madrid, Barcelona or Bordeaux | 17 |
+| `vpn-a` | D: `vpn-a` crashes | The client has no Internet until it is back (about 27 s in the test) and nothing leaves by another path. DNS still works, because the client reaches `vpn-b`'s DNS directly over the tailnet | 21 |
 | AdGuard Home | I: query history exposed | No query log, no statistics, volatile journal, log filters, no swap | 10 |
+| AdGuard Home | D: AdGuard Home stops | Name lookups fail until it is back (about 40 s in the test), the exit stays Mullvad and no test name goes to another resolver. The service has `Restart=always` with 10 s. A manual stop is not restarted | 21 |
+| AdGuard Home | I: a client program falls back to the LAN resolver when tailnet DNS fails | None on the gateway: the client has LAN access, so it can reach the house resolver. Client-side remedies below | 21 (one clear query seen, not reproduced) |
 | AdGuard Home | I: upstream queries bypass the tunnel | `vpn-b` sends its own traffic only through `tailscale0` | 3, 18 |
 | AdGuard Home | T: a list changes or breaks services | Lists fetched over HTTPS from fixed sources, coverage re-measured | 7, 8 |
 | AdGuard Home | E: a client reaches the web interface | Port 3000 accepted only from two LAN hosts, not on `eth1` or `tailscale0` | 12 |
@@ -114,6 +117,19 @@ reply and that every other port tested (TCP 22, TCP 8080, UDP 53) stays blocked.
 cannot be tested from a second socket, because `tailscaled` holds that port. Setting the mark
 needs root inside the container. We could narrow the rule with a set of Tailscale's control
 and relay addresses that follows the DERP map. We have not done that.
+
+**Client DNS can fall back to the house resolver.** In test 21, with AdGuard Home stopped on `vpn-b`,
+the laptop sent one query in clear to the house resolver (192.168.1.215), which resolves through the
+home connection: A and AAAA for a site visited in Microsoft Edge, at 20:25:45 in run 1. The test
+names, resolved with `Resolve-DnsName` and with the system resolver, never fell back. So a program
+with its own DNS handling can use the DNS servers of the network card when the tailnet DNS fails.
+We saw it once and did not reproduce it: run 2 captured no other query during the stop. We did not
+identify the browser's mechanism. The gateway cannot block it, because the client has LAN access in
+order to use the house resolver. On the client: have no LAN DNS servers on the network card (or none
+other than the tailnet), or turn off "allow local network access" for the exit node. In the browser,
+turn off its own secure DNS or built-in resolver. The DNS availability of the gateway itself is
+tested: with AdGuard Home stopped, name lookups failed for about 40 s and no test name went to
+another resolver.
 
 **Clients need their own kill switch.** The gateway protects traffic that reaches `vpn-a`. When a
 client is not connected to the tailnet, or turns the exit node off, its traffic leaves by its own

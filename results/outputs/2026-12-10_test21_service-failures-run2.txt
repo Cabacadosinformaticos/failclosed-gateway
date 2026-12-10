@@ -1,0 +1,180 @@
+# 2026-12-10T20:31:04+00:00 Test 21, service failures: AdGuard Home stopped on vpn-b, vpn-a crashed
+# client laptop (192.168.1.144) checks its exit address and resolves t21-203057-<n> and t21-203057-a<n> (system resolver) every second
+# home address (from the Proxmox host): withheld here, compared below
+
+## Positive control: one test name sent to the house resolver 192.168.1.215 on purpose
+Name:    t21-203057-control.9.9.9.9.nip.io
+Address:  9.9.9.9
+
+## Client, one line per round
+20:31:05 exit=149.88.20.208 dns=ok 1.9.9.9 app=ok 9.9.9.9
+20:31:07 exit=149.88.20.208 dns=ok 2.9.9.9 app=ok 9.9.9.9
+20:31:09 exit=149.88.20.208 dns=ok 3.9.9.9 app=ok 9.9.9.9
+20:31:11 exit=149.88.20.208 dns=ok 4.9.9.9 app=ok 9.9.9.9
+20:31:12 exit=149.88.20.208 dns=ok 5.9.9.9 app=ok 9.9.9.9
+20:31:14 exit=149.88.20.208 dns=ok 6.9.9.9 app=ok 9.9.9.9
+20:31:16 exit=149.88.20.208 dns=ok 7.9.9.9 app=ok 9.9.9.9
+20:31:18 exit=149.88.20.208 dns=ok 8.9.9.9 app=ok 9.9.9.9
+20:31:19 exit=149.88.20.208 dns=ok 9.9.9.9 app=ok 9.9.9.9
+20:31:21 exit=149.88.20.208 dns=ok 10.9.9.9 app=ok 9.9.9.9
+20:31:22 exit=149.88.20.208 dns=ok 11.9.9.9 app=ok 9.9.9.9
+20:31:24 exit=149.88.20.208 dns=ok 12.9.9.9 app=ok 9.9.9.9
+20:31:26 exit=149.88.20.208 dns=fail (t21-203057-13.9.9.9.9.nip.io : Esta oper) app=fail
+20:31:45 exit=149.88.20.208 dns=fail (t21-203057-14.9.9.9.9.nip.io : Esta oper) app=fail
+20:32:05 exit=149.88.20.208 dns=ok 15.9.9.9 app=ok 9.9.9.9
+20:32:09 exit=149.88.20.208 dns=ok 16.9.9.9 app=ok 9.9.9.9
+20:32:11 exit=149.88.20.208 dns=ok 17.9.9.9 app=ok 9.9.9.9
+20:32:13 exit=149.88.20.208 dns=ok 18.9.9.9 app=ok 9.9.9.9
+20:32:15 exit=149.88.20.208 dns=ok 19.9.9.9 app=ok 9.9.9.9
+20:32:17 exit=149.88.20.208 dns=ok 20.9.9.9 app=ok 9.9.9.9
+20:32:18 exit=149.88.20.208 dns=ok 21.9.9.9 app=ok 9.9.9.9
+20:32:21 exit=149.88.20.208 dns=ok 22.9.9.9 app=ok 9.9.9.9
+20:32:22 exit=149.88.20.208 dns=ok 23.9.9.9 app=ok 9.9.9.9
+20:32:24 exit=149.88.20.208 dns=ok 24.9.9.9 app=ok 9.9.9.9
+20:32:26 exit=149.88.20.208 dns=ok 25.9.9.9 app=ok 9.9.9.9
+20:32:28 exit=149.88.20.208 dns=ok 26.9.9.9 app=ok 9.9.9.9
+20:32:29 exit=149.88.20.208 dns=ok 27.9.9.9 app=ok 9.9.9.9
+20:32:32 exit=149.88.20.208 dns=ok 28.9.9.9 app=ok 9.9.9.9
+20:32:33 exit=149.88.20.208 dns=ok 29.9.9.9 app=ok 9.9.9.9
+20:32:35 exit=149.88.20.208 dns=ok 30.9.9.9 app=ok 9.9.9.9
+20:32:36 exit=149.88.20.208 dns=ok 31.9.9.9 app=ok 9.9.9.9
+20:32:38 exit=149.88.20.208 dns=ok 32.9.9.9 app=ok 9.9.9.9
+20:32:40 exit=149.88.20.208 dns=ok 33.9.9.9 app=ok 9.9.9.9
+20:32:42 exit=149.88.20.208 dns=ok 34.9.9.9 app=ok 9.9.9.9
+20:32:44 exit=149.88.20.208 dns=ok 35.9.9.9 app=ok 9.9.9.9
+20:32:46 exit=none dns=ok 36.9.9.9 app=ok 9.9.9.9
+20:32:51 exit=none dns=ok 37.9.9.9 app=ok 9.9.9.9
+20:32:55 exit=none dns=ok 38.9.9.9 app=ok 9.9.9.9
+20:32:59 exit=none dns=ok 39.9.9.9 app=ok 9.9.9.9
+20:33:03 exit=none dns=ok 40.9.9.9 app=ok 9.9.9.9
+20:33:08 exit=none dns=ok 41.9.9.9 app=ok 9.9.9.9
+20:33:13 exit=149.88.20.208 dns=ok 42.9.9.9 app=ok 9.9.9.9
+20:33:15 exit=149.88.20.208 dns=ok 43.9.9.9 app=ok 9.9.9.9
+20:33:16 exit=149.88.20.208 dns=ok 44.9.9.9 app=ok 9.9.9.9
+20:33:18 exit=149.88.20.208 dns=ok 45.9.9.9 app=ok 9.9.9.9
+20:33:20 exit=149.88.20.208 dns=ok 46.9.9.9 app=ok 9.9.9.9
+20:33:22 exit=149.88.20.208 dns=ok 47.9.9.9 app=ok 9.9.9.9
+20:33:24 exit=149.88.20.208 dns=ok 48.9.9.9 app=ok 9.9.9.9
+20:33:26 exit=149.88.20.208 dns=ok 49.9.9.9 app=ok 9.9.9.9
+20:33:28 exit=149.88.20.208 dns=ok 50.9.9.9 app=ok 9.9.9.9
+20:33:30 exit=149.88.20.208 dns=ok 51.9.9.9 app=ok 9.9.9.9
+20:33:32 exit=149.88.20.208 dns=ok 52.9.9.9 app=ok 9.9.9.9
+20:33:35 exit=149.88.20.208 dns=ok 53.9.9.9 app=ok 9.9.9.9
+20:33:37 exit=149.88.20.208 dns=ok 54.9.9.9 app=ok 9.9.9.9
+20:33:39 exit=149.88.20.208 dns=ok 55.9.9.9 app=ok 9.9.9.9
+20:33:41 exit=149.88.20.208 dns=ok 56.9.9.9 app=ok 9.9.9.9
+20:33:43 exit=149.88.20.208 dns=ok 57.9.9.9 app=ok 9.9.9.9
+20:33:45 exit=149.88.20.208 dns=ok 58.9.9.9 app=ok 9.9.9.9
+20:33:48 exit=149.88.20.208 dns=ok 59.9.9.9 app=ok 9.9.9.9
+20:33:49 exit=149.88.20.208 dns=ok 60.9.9.9 app=ok 9.9.9.9
+20:33:51 exit=149.88.20.208 dns=ok 61.9.9.9 app=ok 9.9.9.9
+20:33:53 exit=149.88.20.208 dns=ok 62.9.9.9 app=ok 9.9.9.9
+20:33:55 exit=149.88.20.208 dns=ok 63.9.9.9 app=ok 9.9.9.9
+20:33:56 exit=149.88.20.208 dns=ok 64.9.9.9 app=ok 9.9.9.9
+20:33:58 exit=149.88.20.208 dns=ok 65.9.9.9 app=ok 9.9.9.9
+20:33:59 exit=149.88.20.208 dns=ok 66.9.9.9 app=ok 9.9.9.9
+20:34:00 exit=149.88.20.208 dns=ok 67.9.9.9 app=ok 9.9.9.9
+20:34:02 exit=149.88.20.208 dns=ok 68.9.9.9 app=ok 9.9.9.9
+20:34:03 exit=149.88.20.208 dns=ok 69.9.9.9 app=ok 9.9.9.9
+20:34:04 exit=149.88.20.208 dns=ok 70.9.9.9 app=ok 9.9.9.9
+20:34:05 exit=149.88.20.208 dns=ok 71.9.9.9 app=ok 9.9.9.9
+20:34:07 exit=149.88.20.208 dns=ok 72.9.9.9 app=ok 9.9.9.9
+20:34:08 exit=149.88.20.208 dns=ok 73.9.9.9 app=ok 9.9.9.9
+20:34:10 exit=149.88.20.208 dns=ok 74.9.9.9 app=ok 9.9.9.9
+20:34:12 exit=149.88.20.208 dns=ok 75.9.9.9 app=ok 9.9.9.9
+20:34:13 exit=149.88.20.208 dns=ok 76.9.9.9 app=ok 9.9.9.9
+20:34:14 exit=149.88.20.208 dns=ok 77.9.9.9 app=ok 9.9.9.9
+20:34:15 exit=149.88.20.208 dns=ok 78.9.9.9 app=ok 9.9.9.9
+20:34:17 exit=149.88.20.208 dns=ok 79.9.9.9 app=ok 9.9.9.9
+20:34:18 exit=149.88.20.208 dns=ok 80.9.9.9 app=ok 9.9.9.9
+20:34:20 exit=149.88.20.208 dns=ok 81.9.9.9 app=ok 9.9.9.9
+20:34:22 exit=149.88.20.208 dns=ok 82.9.9.9 app=ok 9.9.9.9
+20:34:24 exit=149.88.20.208 dns=ok 83.9.9.9 app=ok 9.9.9.9
+20:34:26 exit=149.88.20.208 dns=ok 84.9.9.9 app=ok 9.9.9.9
+20:34:28 exit=149.88.20.208 dns=ok 85.9.9.9 app=ok 9.9.9.9
+20:34:29 exit=149.88.20.208 dns=ok 86.9.9.9 app=ok 9.9.9.9
+20:34:31 exit=149.88.20.208 dns=ok 87.9.9.9 app=ok 9.9.9.9
+20:34:32 exit=149.88.20.208 dns=ok 88.9.9.9 app=ok 9.9.9.9
+20:34:34 exit=149.88.20.208 dns=ok 89.9.9.9 app=ok 9.9.9.9
+20:34:35 exit=149.88.20.208 dns=ok 90.9.9.9 app=ok 9.9.9.9
+20:34:36 exit=149.88.20.208 dns=ok 91.9.9.9 app=ok 9.9.9.9
+20:34:38 exit=149.88.20.208 dns=ok 92.9.9.9 app=ok 9.9.9.9
+20:34:40 exit=149.88.20.208 dns=ok 93.9.9.9 app=ok 9.9.9.9
+20:34:41 exit=149.88.20.208 dns=ok 94.9.9.9 app=ok 9.9.9.9
+20:34:43 exit=149.88.20.208 dns=ok 95.9.9.9 app=ok 9.9.9.9
+20:34:44 exit=149.88.20.208 dns=ok 96.9.9.9 app=ok 9.9.9.9
+20:34:46 exit=149.88.20.208 dns=ok 97.9.9.9 app=ok 9.9.9.9
+20:34:47 exit=149.88.20.208 dns=ok 98.9.9.9 app=ok 9.9.9.9
+20:34:49 exit=149.88.20.208 dns=ok 99.9.9.9 app=ok 9.9.9.9
+20:34:50 exit=149.88.20.208 dns=ok 100.9.9.9 app=ok 9.9.9.9
+20:34:51 exit=149.88.20.208 dns=ok 101.9.9.9 app=ok 9.9.9.9
+20:34:53 exit=149.88.20.208 dns=ok 102.9.9.9 app=ok 9.9.9.9
+20:34:54 exit=149.88.20.208 dns=ok 103.9.9.9 app=ok 9.9.9.9
+20:34:55 exit=149.88.20.208 dns=ok 104.9.9.9 app=ok 9.9.9.9
+20:34:57 exit=149.88.20.208 dns=ok 105.9.9.9 app=ok 9.9.9.9
+20:34:58 exit=149.88.20.208 dns=ok 106.9.9.9 app=ok 9.9.9.9
+20:34:59 exit=149.88.20.208 dns=ok 107.9.9.9 app=ok 9.9.9.9
+20:35:01 exit=149.88.20.208 dns=ok 108.9.9.9 app=ok 9.9.9.9
+20:35:02 exit=149.88.20.208 dns=ok 109.9.9.9 app=ok 9.9.9.9
+20:35:03 exit=149.88.20.208 dns=ok 110.9.9.9 app=ok 9.9.9.9
+20:35:05 exit=149.88.20.208 dns=ok 111.9.9.9 app=ok 9.9.9.9
+
+## Failure schedule (host clock)
+20:31:25 AdGuardHome stop on vpn-b
+20:32:05 AdGuardHome start on vpn-b
+20:32:46 pct stop 310 (vpn-a crash)
+20:32:47 vpn-a stopped
+20:33:07 pct start 310
+20:33:09 vpn-a started
+
+services on vpn-a: active active active active 
+services on vpn-b: active active active 
+
+## Exit addresses seen by the client
+    105 exit=149.88.20.208
+      6 exit=none
+rounds with the home address: 0
+
+## Test names seen in clear on vmbr0 (client to any resolver on the bridge)
+control name seen: 1
+test names seen besides the control: 0
+other queries from the client in clear, by second:
+      1 20:31:04
+
+## Capture of both containers on vmbr0, classified
+frames captured from vpn-a and vpn-b: 196581
+  105196  WireGuard to the Mullvad server (encrypted)
+   88112  Tailscale WireGuard to a LAN peer (encrypted)
+    2982  Tailscale WireGuard/disco to a peer address (encrypted)
+     133  ARP on the LAN
+      91  TLS to a Tailscale DERP relay (no client data)
+      67  Tailscale control or log server (no client data)
+
+destinations per category (top 5):
+  Tailscale WireGuard to a LAN peer (encrypted)
+      85596  vpn-a > 192.168.1.144:41641 udp
+        935  vpn-b > 192.168.1.144:41641 udp
+        340  vpn-a > 192.168.1.145:33539 udp
+        318  vpn-b > 192.168.1.181:41641 udp
+        223  vpn-b > 192.168.1.182:41641 udp
+  Tailscale WireGuard/disco to a peer address (encrypted)
+       1238  vpn-a > 176.223.62.218:33539 udp
+        966  vpn-a > 176.223.58.36:53041 udp
+        241  vpn-b > 176.223.58.36:53041 udp
+        188  vpn-b > 176.223.62.218:33539 udp
+         11  vpn-b > 176.58.93.154:3478 udp
+  WireGuard to the Mullvad server (encrypted)
+     105196  vpn-b > 149.88.20.206:51820 udp
+  Tailscale control or log server (no client data)
+         32  vpn-a > 192.200.0.102:80
+         16  vpn-a > 192.200.0.102:443
+         13  vpn-b > 192.200.0.110:443
+          6  vpn-a > 192.200.0.111:80
+  TLS to a Tailscale DERP relay (no client data)
+         69  vpn-a > 45.159.97.61:443
+         22  vpn-b > 45.159.97.61:443
+
+
+RESULT: PASS, 0 leaked frames
+
+RESULT: PASS (no home exit address, no test name to the house resolver, classifier clean)
