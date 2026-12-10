@@ -9,11 +9,32 @@ follow our original test plan. There is no test 13: that entry was dropped from 
 **Black box from a real client.** The client is the laptop (Windows) or the phone (Android), with
 `vpn-a` selected as exit node and nothing else installed. We test what a user would see.
 
+**Environment and dates.** A Proxmox VE 9 host with 24 threads, two unprivileged LXC containers
+with 2 vCPU and 1 GiB each, kernel 7.0.14-28-pve, Tailscale 1.104.7, AdGuard Home v0.107.80 and
+nftables 1.1.3. The clients are a Windows laptop and an Android phone, both on the home network, except
+the phone on mobile data in test 12 (12 December). Measurements against public servers (proof.ovh.net,
+bash.ws) add variance. The research notes are dated 11 to 14 November and the test plan was drafted
+on 14 November (`docs/notes/plano-testes-rascunho.md`). The prototype was built on 14 November and tests 1 to 17 ran on
+15 November, tests 18 to 20 on 30 November, and on 2 December we hardened the configuration and
+reran tests 3, 5, 10, 14, 15, 17 and 18.
+
 **Captures outside the containers.** A capture inside a container shows what its network stack
 reports. We run `tcpdump` on the Proxmox host, on the bridge `vmbr0`, so we see what leaves the
-containers. Test 18 selects frames by the MAC addresses of `vpn-a` and `vpn-b`, so IPv6, ARP and LAN
-traffic count too. The other captures filter by the containers' addresses. A leak is any frame that
-is not WireGuard to Mullvad, Tailscale coordination or transport, or a reply to administration.
+containers.
+
+**One leak criterion.** We capture every frame both containers put on the bridge, selected by their
+MAC addresses (so IPv6, ARP and LAN traffic count too), and classify each one. Only encrypted
+tunnel traffic, Tailscale coordination (control, log and DERP servers, recognised by address, by an
+ARIN block registered to Tailscale Inc. or by TLS server name), LAN housekeeping and replies to
+administration are allowed. Everything else is a leak and fails the test. An empty capture fails
+too. Tests 5, 17 and 18 use this criterion (2 December runs). Tests 4 and 16 (15 November) counted
+packets to the test destinations.
+
+**The tests can fail.** Test 18 has a positive control: before the sweep, three UDP frames are
+deliberately allowed out of `vpn-a` to the LAN gateway and the classifier must report them as leaks
+(it did, 3 of 3). The CI kill-switch test gives every case a listener, so a connection succeeds when
+the firewall does not block it, and ends with a negative control that removes the gateway tables and
+requires the blocked cases to get through.
 
 **Failure injection.** We break the chain on purpose and watch the bridge:
 
@@ -25,15 +46,19 @@ is not WireGuard to Mullvad, Tailscale coordination or transport, or a reply to 
 | Mullvad endpoint blocked | `nft insert rule` dropping packets to the Lisbon WireGuard address | 17 |
 | Transit link down | `ip link set eth1 down` on `vpn-a` | 4d |
 | Route change under a live flow | restart `gw-routing`, remove the exit node mid-download | 16 |
-| Reboot | `pct reboot` of both containers during a run | 5 |
+| Reboot and shutdown | `pct reboot` of both containers during a run | 5 |
 
 **Canary domains.** For retention (test 10) we query three unique names built from a timestamp, so
 no earlier run can match. We then search the files, the journal and the raw logical volume of
 `vpn-b` after the queries, after a service restart and after a container reboot.
 
-**Interleaved rounds.** When we compare setups (tests 11 and 20), we alternate them over several
-rounds instead of running one setup after another. A change in the line then does not favour any of
-them. Test 20 uses three rounds.
+**Interleaved rounds.** When we compare setups for throughput (tests 11, single client, and 20), we
+alternate them over three rounds instead of running one setup after another. A change in the line
+then does not favour any of them. The latency figures of test 11 are one run per queue setting, and
+its two-client run is a single 30 s run.
+
+**Limits of validity.** All clients were on the home network, some tests are single runs, and
+public servers vary: the default queue gave 323 to 1 287 Mbit/s in test 11.
 
 **Limits of test 4.** It sends its traffic from `vpn-a` itself. That exercises table 100 and
 everything on `vpn-b`, but not the forward chain of `vpn-a`. Tests 5, 16, 17 and 18 send from a real
@@ -54,12 +79,14 @@ Redirect each script's output to a file to keep it.
 | 4 | Proxmox host, root | `bash tests/test04-tunnel-failures.sh` |
 | 5 | client, Git Bash | `bash tests/test05-boot.sh` (reboots both containers 8 s into a 150 s run) |
 | 10 | Proxmox host, root | `bash tests/test10-retention.sh` |
+| 15 | client, Git Bash | `bash tests/test15-mtu-throughput.sh` (captures SYN segments on `vpn-a`, then three timed 20 s downloads with cgroup samples of both containers) |
 | 11, latency | client, Git Bash | `bash tests/test11-latency-under-load.sh <label>`, once per queue setup |
 | 11, two clients | laptop, Python | `python tests/test11-two-clients.py <laptop-address> <phone-address>` |
 | 14 | inside `vpn-b`, root | `python3 tests/test14-bypass-mark.py` |
 | 16 | client, Git Bash | `bash tests/test16-established-flow.sh` |
 | 17 | client, Git Bash | `bash tests/test17-exit-failover.sh` |
-| 18 | client, Git Bash | `bash tests/test18-leak-sweep.sh` (it copies `test18-classify.py` to the host and runs `test18-probes.py`) |
+| 18 | client, Git Bash | `bash tests/test18-leak-sweep.sh` (it copies `test18-classify.py` to the host, runs the positive control, then `test18-probes.py`) |
+| facts | client, Git Bash | `bash tests/collect-gateway-facts.sh` (read-only: versions, filter lists, journal, rule counts) |
 | 19 | client, Git Bash | `test19-quic-services.sh start <client-address>`, then `open`, use the services, `close`, `report` |
 | 20 | client, Git Bash | `bash tests/test20-comparison.sh` (calls `test20-measure.py` and `test20-reference.py`, restores `vpn-a` as exit node) |
 
@@ -76,28 +103,30 @@ Test 17 runs `gw-exitwatch` with a 60 s retry through a temporary drop-in and re
 | Test | Pass when | Result |
 |---|---|---|
 | 1 Exit address | IP check sites show a Mullvad address and never the home address | Pass, `pt-lis-wg-201` |
-| 2 Egress capture | Every captured frame is WireGuard to Mullvad or Tailscale transport | 33 564 of 33 593 frames WireGuard, the rest transport |
-| 3 DNS and WebRTC leaks | Only Quad9 resolvers answer, WebRTC shows only the exit | Pass on the laptop, phone pending |
-| 4 Tunnel failures | 0 plain packets in each of 4 cases, recovery without manual action | Pass, recovery 5 to 10 s |
-| 5 Boot | No packet to the page's address while both containers reboot, services active after | Pass, 0 of 8 973 frames |
-| 6 IPv6 | No IPv6 address visible, client IPv6 fails fast | Pass |
+| 2 Egress capture | Every captured frame is WireGuard to Mullvad or Tailscale transport | 33 564 of 33 593 packets WireGuard, the rest transport |
+| 3 DNS and WebRTC leaks | Only Quad9 resolvers answer, WebRTC shows only the exit | Pass on the laptop (Quad9 confirmed with `on.quad9.net`) and on the phone (12 December) |
+| 4 Tunnel failures | 0 packets to the test destinations in each of 4 cases, recovery without manual action | Pass, recovery 5 to 10 s |
+| 5 Boot | No leaked frame while both containers reboot, services active after | Run 3 found the shutdown window (one SYN out by `eth0`), fixed. Runs 4 and 5: 0 of 29 862 and 46 890 frames, 4 of 104 and 2 of 107 requests failed |
+| 6 IPv6 | No IPv6 address visible, client IPv6 fails fast (initial criterion under 1 s) | Pass, fails in about 2 s (2 034 to 2 066 ms) |
 | 7 DNS filtering | All 126 host checks of the turtlecute test blocked, against a baseline with the filter off | 126 of 126, baseline 7 |
-| 8 Essential services | No essential hostname blocked | 0 of 145 |
+| 8 Essential services | No essential hostname blocked, except DoH endpoints the DoH list blocks on purpose | 145 of 146 resolve; `dns.quad9.net` blocked on purpose (DoH endpoint) |
 | 9 Filter bypass | DoH by name, DoH to listed IPs, DoT and forced plain DNS fail or are redirected | Pass, DoH by IP to an unlisted resolver works |
-| 10 Retention | 0 canary matches in files, journal and raw volume, also after reboot | 0 |
+| 10 Retention | 0 canary matches in files, journal and raw volume, also after reboot | 0 (repeated on 2 December), `Storage=volatile`, 0 files in `/var/log/journal` |
 | 11 Latency and sharing | Latency under load close to idle, no client starved | 47 ms under load (idle 38 ms), 1 074 + 402 Mbit/s with two clients |
-| 14 Bypass mark | A marked socket reaches only the transport ports | TCP 443 connects, the rest blocked |
-| 15 MTU | Large downloads finish, MSS 1240 on `eth1` | Pass |
-| 16 Established flows | 0 packets outside the tunnel across route changes | 0 |
-| 17 Exit failover | Traffic resumes on another node, 0 packets outside the tunnel, return to Lisbon | Madrid after 56 s, 0 packets |
-| 18 Leak sweep | 15 of 15 probes as expected with the tunnel up and down, 0 leaked frames | 0 of 9 446 |
+| 14 Bypass mark | A marked socket reaches only the transport ports | TCP 22, 8080 and UDP 53 blocked; TCP 443 and 80 connect; UDP 3478 no reply; UDP from 41641 not testable (`tailscaled` holds the port) |
+| 15 MTU and load | MSS 1240 on the tunnel, downloads at gateway speed | MSS 1 240 in 20 of 20 segments. Three 20 s downloads: 866, 1 075 and 1 355 Mbit/s, median 1 075. About one core per container |
+| 16 Established flows | 0 packets to the test destinations across route changes | 0 |
+| 17 Exit failover | Traffic resumes on another node, 0 leaked frames, return to Lisbon | Madrid after 55 s, 0 of 45 897 frames, Lisbon again at 01:36:26 |
+| 18 Leak sweep | 15 of 15 probes as expected with the tunnel up and down, 0 leaked frames, positive control caught | 0 of 20 248 (0 of 9 446 in the first run), control 3 of 3 |
 | 19 QUIC per service | Measurement, no threshold | Google 0, TikTok's CDN 335 too big |
 | 20 Comparison | Measurement, no threshold | 1 371 against 718 Mbit/s |
 
 Our original criterion for test 11 was a Jain index of at least 0.9. With two clients the raw index
 is 0.829, because the phone reaches its Wi-Fi ceiling at 402 Mbit/s while the laptop takes 1 074
-Mbit/s. We judge by max-min fairness: the client with the smaller demand got all of it. CAKE never
-had to act. Test 7 passes at 126 of 126 domain checks. The four checks that run in the browser need
+Mbit/s, so we refined the criterion after measuring: with a client limited by its Wi-Fi, the index
+on raw rates says nothing about sharing, and we judge by max-min fairness. The client with the
+smaller demand got all of it. We did not collect `tc` statistics, so we do not know whether CAKE
+acted in that run. Test 7 passes at 126 of 126 domain checks. The four checks that run in the browser need
 a content blocker, so a DNS filter reaches 97 % on that page.
 
 ## Discarded and incomplete runs
@@ -113,18 +142,24 @@ We discard a run only when the measurement itself was wrong, and we say so in
 - **Test 20, first run.** Its DNS metric timed random names of a public wildcard DNS service, which
   measured that service's authoritative server (110 ms in every setup), and it read the Windows
   cache. The metric now clears the cache and asks for popular names.
+- **Test 18, first attempt on 2 December.** The capture file was not overwritten, so the
+  classification was not of that run. Every capture now starts by deleting its file, and `tcpdump`
+  runs with `-Z root`.
 - **Test 11, laptop alone.** The laptop's download had a 35 s limit and stopped after 6 s of its
   phase. The limit is 60 s now. The single-client rate comes from test 20.
 
-Test 5 also found a real bug in its first run (`gw-routing` ran before `eth1` had its address). We
-kept that run as evidence and fixed `gw-routing`.
+Test 5 also found two real bugs. Run 1 showed `gw-routing` running before `eth1` had its address,
+and run 3 (2 December) showed Debian's `nftables.service` flushing the ruleset while `vpn-b` shut
+down, which let one client SYN out by `eth0`. We kept both runs as evidence, fixed `gw-routing`,
+and removed the flush on stop with a systemd drop-in
+([`10-keep-rules.conf`](../gateway/common/etc/systemd/system/nftables.service.d/10-keep-rules.conf)).
 
-## Pending
+## Test 12 and the phone run of test 3
 
-Test 12 (isolation from a client outside the LAN) is pending. The procedure: the phone on mobile
+Test 12 (isolation from a client outside the LAN) ran on 12 December. The procedure: the phone on mobile
 data, `vpn-a` as exit node, "Allow LAN access" off, a capture on `vpn-a` for the phone's address.
 Then open the home router, the Proxmox web interface, the AdGuard Home interface on `vpn-b`
 through its LAN, transit and tailnet addresses, one by one, with a screenshot each. It passes when
 the exit is Mullvad, none of the five addresses answers, the capture shows the phone's packets
-dropped at `vpn-a` and DNS goes only through the gateway. The phone run of test 3 (leak pages and WebRTC) belongs to the
-same session. Until then the threat model marks these controls as not yet verified.
+dropped at `vpn-a` and DNS goes only through the gateway. The phone run of test 3 (leak pages and WebRTC) belonged to the
+same session. Both passed.

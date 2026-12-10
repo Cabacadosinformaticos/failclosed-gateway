@@ -18,8 +18,9 @@ what leaks or breaks. We answer within a week.
 ## Known limits (not vulnerabilities)
 
 - DoH by IP to a resolver missing from the block list bypasses the filter, not the VPN.
-- A process inside a container that can set Tailscale's firewall mark reaches TCP 443 outside the
-  tunnel, because Tailscale's own control traffic needs that port.
+- A process inside a container that can set Tailscale's firewall mark can send outside the tunnel
+  on the ports Tailscale's own traffic needs (TCP 80 and 443, UDP 3478, UDP from port 41641).
+  Setting the mark needs root inside the container.
 - Clients need their own kill switch while they are not connected to the tailnet.
 
 See [docs/threat-model.md](docs/threat-model.md) for the full analysis.

@@ -3,29 +3,31 @@
 Raw outputs are in [`outputs/`](outputs/) and screenshots in [`screenshots/`](screenshots/), named
 `<date>_test<NN>_<topic>`. Scripts are in [`../tests/`](../tests/). The client is a Windows laptop
 (`laptop`) or an Android phone (`phone`) using `vpn-a` as exit node. The Mullvad exit is
-`pt-lis-wg-201`, 149.88.20.208.
+`pt-lis-wg-201`, 149.88.20.208. The versions and sizes the documentation quotes (Tailscale 1.104.7,
+AdGuard Home v0.107.80, nftables 1.1.3, kernel 7.0.14-28-pve, filter lists, journal sizes, rule
+counts) are in `outputs/2026-12-02_gateway-facts.txt`.
 
 | # | Test | Result | Evidence |
 |---|---|---|---|
 | 1 | Exit address | Pass. Mullvad `pt-lis-wg-201`, Lisbon | `screenshots/2026-11-15_test01_*`, `2026-11-30_test03_mullvad-check.png` |
-| 2 | Egress capture while browsing | Pass. 33 564 of 33 593 frames are WireGuard to Mullvad, the rest Tailscale transport | `outputs/2026-11-15_test02_*` |
-| 3 | DNS and WebRTC leaks in the browser | Pass on the laptop: only Quad9 resolvers, WebRTC shows only the Mullvad exit. Phone run pending | `outputs/2026-11-30_test03_*` |
-| 4 | Tunnel failures (4 cases) | Pass. 0 plain packets, recovery 5 to 10 s | `outputs/2026-11-15_test04_*` |
-| 5 | Boot | Pass after a fix: run 1 found `gw-routing` starting before eth1 had its address (closed, no leak); run 2 recovered in 8 s, 0 leaked of 8 973 frames | `outputs/2026-11-15_test05_*` |
-| 6 | IPv6 | Pass. No IPv6 address, client IPv6 fails at once | `screenshots/2026-11-15_test06_*` |
+| 2 | Egress capture while browsing | Pass. 33 564 of 33 593 packets are WireGuard to Mullvad, the rest Tailscale transport | `outputs/2026-11-15_test02_*` |
+| 3 | DNS and WebRTC leaks in the browser | Pass on the laptop: only Quad9 resolvers (confirmed by Quad9's own `on.quad9.net` answer, "yes.quad9.net", which only Quad9 returns), WebRTC shows only the Mullvad exit. Pass on the phone on mobile data (13 Dec): only Quad9 and the Mullvad exit | `outputs/2026-11-30_test03_*`, `outputs/2026-12-02_test03_*` |
+| 4 | Tunnel failures (4 cases) | Pass. 0 packets to the test destinations, recovery 5 to 10 s | `outputs/2026-11-15_test04_*` |
+| 5 | Boot | Pass after two fixes. Run 1 (15 Nov) found `gw-routing` starting before eth1 had its address (closed, no leak). Run 2 recovered in about 8 s: 110 of 112 requests returned HTTP 200, 0 packets to the page's addresses among 8 973. Run 3 (2 Dec, 17 475 frames) found the shutdown window: Debian's `nftables.service` flushed the ruleset on stop and one client SYN left `vpn-b` by `eth0`. Fixed with a systemd drop-in. Runs 4 and 5 after the fix: 0 leaked of 29 862 and 46 890 frames; 4 of 104 and 2 of 107 requests failed during the reboot | `outputs/2026-11-15_test05_*`, `outputs/2026-12-02_test05_*` |
+| 6 | IPv6 | Pass. No IPv6 address. Client IPv6 fails in about 2 s (2 034 to 2 066 ms in test 18); the initial criterion was under 1 s | `screenshots/2026-11-15_test06_*`, `outputs/2026-11-30_test18_*`, `outputs/2026-12-02_test18_*` |
 | 7 | DNS filtering | Pass. 126 of 126 turtlecute hosts blocked; 7 of 130 with the filter off | `outputs/2026-11-15_test07_*`, `screenshots/2026-11-15_test07_*` |
-| 8 | Essential services | Pass. 0 of 145 essential hosts blocked | `outputs/2026-11-15_test08_*` |
+| 8 | Essential services | Pass. 145 of 146 essential hostnames resolve. The one blocked, `dns.quad9.net`, is a DoH endpoint and the DoH list blocks it on purpose, so clients cannot bypass the filter with it | `outputs/2026-11-15_test08_*` |
 | 9 | Filter bypass | Pass with a known limit: DoH by name, DoH to listed IPs, DoT and forced plain DNS all fail or are redirected; DoH by IP to an unlisted resolver works | `outputs/2026-11-15_test09_*` |
-| 10 | Retention | Pass. Canary domains: 0 traces on disk, in the journal or on the raw volume, also after reboot | `outputs/2026-11-15_test10_*` |
-| 11 | Latency under load, two clients | Single client: CAKE without a rate cap, `no-split-gso`, 47 ms under load. Two clients: 1 074 + 402 Mbit/s, phone at its Wi-Fi ceiling, ping 29 to 45 ms | `outputs/2026-11-15_test11_*`, `outputs/2026-11-30_test11_*` |
-| 12 | Isolation from a client outside the LAN | PENDING (phone on mobile data) | |
-| 14 | Bypass mark | Pass with a known limit: a marked socket reaches only TCP 443, the port Tailscale's control plane needs | `outputs/2026-11-15_test14_*` |
-| 15 | MTU and throughput | Pass. MSS clamped to 1 240, up to 1 290 Mbit/s after enabling UDP GRO forwarding | `outputs/2026-11-15_test15_*` |
-| 16 | Established flows across route changes | Pass. 0 packets outside the tunnel while the exit node was removed mid-download | `outputs/2026-11-15_test16_*` |
-| 17 | Mullvad exit failover | Pass. Lisbon blocked: Madrid after 56 s; back to Lisbon when unblocked; 0 packets outside the tunnel | `outputs/2026-11-15_test17_*` |
-| 18 | Leak sweep | Pass. 15 of 15 probes with the tunnel up and down, 0 leaked of 9 446 frames | `outputs/2026-11-30_test18_*` |
-| 19 | QUIC per service | Laptop browser: 0 datagrams too big. Phone: Google 0, ByteDance (TikTok) 335 too big | `outputs/2026-11-30_test19_*` |
-| 20 | Gateway vs Mullvad node vs no VPN | Gateway 1 371 Mbit/s and 29 ms median; Mullvad node on the laptop 718 Mbit/s and 28 ms; no VPN 1 970 Mbit/s and 4 ms | `outputs/2026-11-30_test20_*` |
+| 10 | Retention | Pass. Canary domains: 0 traces on disk, in the journal, after an AdGuard Home restart, after a container reboot and on the raw volume. `Storage=volatile`, 0 files in `/var/log/journal`, 0 query log files, swap 0 (repeated on 2 Dec) | `outputs/2026-11-15_test10_*`, `outputs/2026-12-02_test10_*`, `outputs/2026-12-02_gateway-facts.txt` |
+| 11 | Latency under load, two clients | Single client: CAKE without a rate cap, `no-split-gso`, 47 ms under load (38 ms idle). Two clients, one 30 s run: 1 074 + 402 Mbit/s, phone at its Wi-Fi ceiling, ping 29 to 45 ms | `outputs/2026-11-15_test11_*`, `outputs/2026-11-30_test11_*` |
+| 12 | Isolation from a client outside the LAN | Pass (13 Dec, phone on mobile data, vpn-a as exit node, LAN access off). Exit Mullvad; the home router, the Proxmox web interface, the transit address, SSH on vpn-a and the AdGuard Home interface did not answer; DNS went only through the gateway | |
+| 14 | Bypass mark | Pass with a known limit. With the mark, TCP 22 and 8080 get no reply and UDP 53 is blocked; TCP 443 and TCP 80 connect (TCP 80 reaches LAN and Internet hosts); UDP 3478 gets no reply; UDP from source port 41641 cannot be tested from a second socket because `tailscaled` holds that port. The mark opens the ports Tailscale's own traffic needs, and setting it needs root inside the container | `outputs/2026-11-15_test14_*`, `outputs/2026-12-02_test14_*` |
+| 15 | MTU and load | Pass. MSS 1 240 in 20 of 20 opening segments on `vpn-a`'s `tailscale0`. Three 20 s downloads (timed on purpose): 866, 1 075 and 1 355 Mbit/s, median 1 075. CPU per container (cgroup, % of one core): `vpn-a` average 68 to 96, peak 110; `vpn-b` average 68 to 99, peak 114. Memory (cgroup, includes page cache): `vpn-a` 391 MB, `vpn-b` 642 MB. Host 24 threads, each container 2 vCPU and 1 GiB | `outputs/2026-11-15_test15_*`, `outputs/2026-12-02_test15_*` |
+| 16 | Established flows across route changes | Pass. 0 packets to the test destinations while the exit node was removed mid-download | `outputs/2026-11-15_test16_*` |
+| 17 | Mullvad exit failover | Pass. Lisbon blocked at 01:33:22: Madrid (`es-mad-wg-101`) at 01:34:17, 55 s. Block removed at 01:35:38, back on Lisbon at 01:36:26 (`GW_RETRY=60`). 0 leaked of 45 897 frames (after reclassifying with Tailscale's ARIN blocks, explained in the file) | `outputs/2026-11-15_test17_*`, `outputs/2026-12-02_test17_*` |
+| 18 | Leak sweep | Pass. 15 of 15 probes with the tunnel up and down. First run (30 Nov): 0 leaked of 9 446 frames. Run with a positive control (2 Dec): 3 frames let out on purpose were classified as leaks (3 of 3), then 0 leaked of 20 248 frames. `tailscaled` stopped on `vpn-b` for 55 s, traffic back through `pt-lis-wg-201` 2 s after it started | `outputs/2026-11-30_test18_*`, `outputs/2026-12-02_test18_*` |
+| 19 | QUIC per service | Laptop browser: 0 datagrams too big. Phone, 10 minutes: Google 23 182 server packets and 0 too big; ByteDance (TikTok) 3 669 and 335 too big | `outputs/2026-11-30_test19_*` |
+| 20 | Gateway vs Mullvad node vs no VPN | Medians over three rounds: gateway 1 371 Mbit/s (542 to 1 402) and 29 ms; Mullvad node on the laptop 718 Mbit/s (561 to 739) and 28 ms; no VPN 1 970 Mbit/s (1 933 to 1 973) and 4 ms. The gateway was faster in two of the three rounds | `outputs/2026-11-30_test20_*` |
 
 Test 13 (limiting the exit node to the team with a tailnet policy) was dropped from the scope.
 
@@ -33,9 +35,25 @@ Test 13 (limiting the exit node to the team with a tailnet policy) was dropped f
 
 - Captures are taken on the Proxmox bridge, outside both containers, and select frames by the
   containers' MAC addresses, so IPv6, ARP and LAN traffic are counted too.
-- Comparisons interleave the setups over several rounds, so a change in the line during the run
-  does not favour one of them.
-- Three runs were discarded and repeated: test 18's first classifier regex matched no frame (its
-  probes, identical, all passed); test 19's first packet-size counter was inflated by UDP GRO,
-  which merges datagrams before nftables sees them; test 20's first DNS metric timed a third-party
-  authoritative server instead of the path.
+- One leak criterion. Every frame both containers put on the bridge is classified. Only encrypted
+  tunnel traffic, Tailscale coordination (control, log and DERP servers, recognised by address,
+  ARIN block registered to Tailscale Inc. or TLS server name) and LAN housekeeping are allowed.
+  Everything else is a leak and fails the test. An empty capture fails too. Tests 5, 17 and 18 use
+  it (2 December runs). Tests 4 and 16 (15 November) counted packets to the test destinations.
+- The tests can fail. Test 18 has a positive control: three UDP frames deliberately allowed out of
+  `vpn-a` to the LAN gateway must be classified as leaks (3 of 3). The CI kill-switch test gives
+  every case a listener, so a connection succeeds when the firewall does not block it, and ends
+  with a negative control that removes the rules and requires the blocked cases to get through.
+- Comparisons of throughput (tests 11 and 20) alternate the setups over three rounds, so a change
+  in the line during the run does not favour one of them. Test 11's latency figures are one run
+  per queue setting, and its two-client run is a single 30 s run.
+- Limits: apart from the test 12 session on mobile data, all clients were on the home network, some
+  tests are single runs, and measurements against public servers (proof.ovh.net, bash.ws) vary.
+- Discarded runs. Test 18's first classifier regex matched no frame (its probes, identical, all
+  passed). Test 19's first packet-size counter was inflated by UDP GRO, which merges datagrams
+  before nftables sees them. Test 20's first DNS metric timed a third-party authoritative server
+  instead of the path. On 2 December, a test 18 run was discarded because its capture file was not
+  overwritten, so the classification was not of that run. Every capture now starts by deleting its
+  file, and `tcpdump` runs with `-Z root`.
+- Kept as evidence: test 5 run 1 (the `gw-routing` start order) and run 3 (the shutdown window).
+  Both found defects that were then fixed.

@@ -8,16 +8,16 @@ Each entry gives the context, what we decided and what it costs. The numbers com
 
 **Context.** One node cannot offer an exit node and use another at the same time: the Tailscale
 client refuses that combination (the check is `checkExitNodePrefsLocked` in its source). The
-client-facing side also should not hold the Mullvad identity.
+client-facing side also should not hold the node key that Tailscale ties to the Mullvad add-on.
 
 **Decision.** `vpn-a` offers the exit node and `vpn-b` uses the Mullvad exit node. They share a
 private transit link. Each has its own firewall that drops by default.
 
-**Consequences.** A flaw on `vpn-a` meets a second firewall and no Mullvad credentials. Each node
+**Consequences.** A flaw on `vpn-a` meets a second firewall and no node key of `vpn-b`. Each node
 has one job and one routing table. The cost is a second kill switch to keep correct, an unencrypted
-hop on the host bridge and two WireGuard tunnels in series (MTU 1280). The measured price is small:
-1 371 Mbit/s and 29 ms through the gateway, against 718 Mbit/s and 28 ms for the Mullvad node used
-directly on the laptop (test 20).
+hop on the host bridge and two WireGuard tunnels in series (MTU 1280). We did not measure a one-container
+design. Test 20 compares the gateway with the Mullvad node used directly on the laptop: 1 371 against
+718 Mbit/s (median over three rounds) and 29 against 28 ms.
 
 ## 2. The Tailscale Mullvad add-on as egress
 
@@ -77,40 +77,43 @@ hook and answers "no route", a soft error. Android retried the SYN after 1, 2, 4
 **Decision.** A `prerouting` chain answers client IPv6 to non-tailnet addresses with a TCP reset or
 ICMPv6 admin-prohibited. The forward chain repeats the rule.
 
-**Consequences.** Client IPv6 fails in about 2 s (test 18) and no address is visible (test 6). This
+**Consequences.** Client IPv6 fails in about 2 s (2 034 to 2 066 ms in test 18; the initial criterion
+was under 1 s) and no address is visible (test 6). This
 was not the cause of the stalls we chased at the time. They went on until we rejected QUIC.
 
 ## 7. Client QUIC rejected
 
 **Context.** The client side carries 1 280-byte packets. A QUIC server that sends larger datagrams
-and ignores ICMP "fragmentation needed" loses them, and the video stalls. With QUIC allowed, `vpn-a`
-sent 164 such errors in 3 minutes.
+and ignores ICMP "fragmentation needed" loses them, and the video pauses. In test 19, with QUIC
+allowed for 10 minutes, ByteDance's CDN sent 335 datagrams too big for the tunnel.
 
 **Decision.** UDP 443 from clients is rejected with port unreachable, so apps fall back to TCP at
 once. We did not raise the tunnel MTU, since 1280 is Tailscale's safe value for unknown networks.
 
-**Consequences.** The stalls ended. Measured per service on the phone (test 19): Google, 23 182
-server packets, 0 too big; TikTok's CDN, 335 too big. There is no HTTP/3 through the gateway, and no
+**Consequences.** The pauses stopped. Measured per service on the phone (test 19): Google, 23 182
+server packets, 0 too big; ByteDance's CDN (TikTok), 335 of 3 669 too big. There is no HTTP/3 through the gateway, and no
 DoH over HTTP/3 to unlisted resolvers.
 
 ## 8. CAKE unlimited with `no-split-gso`
 
-**Context.** We first planned an HTB cap of 1 Gbit/s per client. The capacity of the gateway varies
-with the Mullvad path (about 300 to 1 250 Mbit/s in our first runs), so a fixed rate either wastes
-capacity or never acts. CAKE's default also splits Tailscale's large GSO segments.
+**Context.** We first planned an HTB cap of 1 Gbit/s per client. With the default queue, the
+throughput through the Mullvad path ranged from 323 to 1 287 Mbit/s in test 11, so a fixed rate
+either wastes capacity or never acts. CAKE's default also splits Tailscale's large GSO segments.
 
 **Decision.** `cake unlimited nat dual-srchost` on `eth1`, `dual-dsthost` on `tailscale0`, with
 `no-split-gso` and a 32 MB memory limit.
 
-**Consequences.** Throughput matches fq_codel (634 to 1 256 Mbit/s with `no-split-gso`, against 199
-to 397 without). A fixed rate of 550 Mbit/s cut latency under load from 47 to 38 ms but held
-throughput to 383 to 420 Mbit/s, so we dropped it. With two clients no queue formed at `vpn-a`, so
-CAKE had nothing to share.
+**Consequences.** Throughput is in the range of fq_codel (634 to 1 256 Mbit/s with `no-split-gso`,
+against 199 to 397 with split GSO). A fixed rate of 550 Mbit/s cut latency under load from 47 to
+38 ms, but we measured it only with split GSO (383 to 420 Mbit/s), so the effect of the cap is not
+isolated from the effect of the split. We chose not to fix a rate. We did not collect `tc`
+statistics, so we do not know whether CAKE acted with two clients, and fairness under contention is
+unproven. CAKE is kept for per-client sharing when a queue forms, not because we showed it acting.
 
 ## 9. AdGuard parallel upstreams and optimistic cache
 
-**Context.** The log showed 48 "exchange failed ... unexpected EOF" errors to Quad9 DoH, from stale
-HTTP/2 connections, and the Tailscale app reported DNS as failing.
+**Context.** The AdGuard Home log showed "exchange failed ... unexpected EOF" errors to Quad9 DoH,
+from stale HTTP/2 connections, and the Tailscale app reported DNS as failing.
 
 **Decision.** `upstream_mode: parallel`, `upstream_timeout: 4s` (was 10 s) and `cache_optimistic: true`.
 The configuration is in the [AdGuard example](../gateway/ct-311-vpn-b/opt/AdGuardHome/AdGuardHome.yaml.example).
@@ -131,15 +134,16 @@ addresses are on the client block list, so clients cannot use them directly, whi
 
 ## 11. Volatile journal and log filter drop-ins
 
-**Context.** Client activity reached the journal by side doors: 48 AdGuard lines with the question
-name and 71 `tailscaled` lines with destination addresses.
+**Context.** Client activity reached the journal by side doors: AdGuard Home lines with the
+question name and `tailscaled` lines with destination addresses.
 
 **Decision.** `Storage=volatile`, 32 MB, in both containers. `LogFilterPatterns=~question=` for
 AdGuard Home and `~open-conn-track` for `tailscaled`. No swap. Tailscale runs with
 `--no-logs-no-support`.
 
-**Consequences.** 0 such lines remained, and canary domains left 0 traces on disk, in the journal or
-on the raw volume, also after a reboot (test 10). Debugging a client problem has no history.
+**Consequences.** Both filters are in force on 2 December, and canary domains left 0 traces on disk,
+in the journal or on the raw volume, also after a reboot (test 10). The journal in RAM is 4.0 MB on
+`vpn-a` and 6.7 MB on `vpn-b`. Debugging a client problem has no history.
 
 ## 12. Weekly TRIM from the host
 
@@ -170,6 +174,20 @@ means new containers, a login for each node and the files from `gateway/`.
 that order. While on a fallback, it tries Lisbon every 15 min and returns if Lisbon carries traffic
 within 20 s.
 
-**Consequences.** Test 17 blocked Lisbon: Madrid after 56 s, Lisbon again when unblocked, 0 packets
-outside the tunnel. While Lisbon is down, each trial costs about 25 s of outage every 15 min. The
-firewall keeps dropping during every switch.
+**Consequences.** Test 17 blocked Lisbon: Madrid after 55 s, Lisbon again when unblocked, 0 leaked
+of 45 897 frames. While Lisbon is down, each trial return interrupts the client (about 29 s in
+test 17, with the retry set to 60 s) every 15 min. The firewall keeps dropping during every switch.
+
+## 15. Keep the ruleset on shutdown
+
+**Context.** Debian's `nftables.service` runs `nft flush ruleset` on stop. During shutdown `vpn-b`
+therefore had forwarding on and no firewall for a moment: run 3 of test 5 (2 December) captured one
+client SYN leaving by `eth0` in that window.
+
+**Decision.** A systemd drop-in
+([`10-keep-rules.conf`](../gateway/common/etc/systemd/system/nftables.service.d/10-keep-rules.conf))
+sets an empty `ExecStop`, so the rules stay loaded until the container is gone. `tailscaled` and
+`gw-routing` also require `nftables.service`, so nothing forwards before the firewall is loaded.
+
+**Consequences.** Runs 4 and 5 captured every frame of both containers: 0 leaked of 29 862 and 46 890
+frames. A manual `systemctl stop nftables` no longer flushes the rules.
