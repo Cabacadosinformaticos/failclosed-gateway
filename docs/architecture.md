@@ -34,25 +34,7 @@ The configuration files are in [`gateway/`](../gateway/): the nftables files
 
 ## Packet path of a client request
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant A as vpn-a
-    participant B as vpn-b
-    participant M as Mullvad exit
-    participant S as Website
-    C->>A: Tailscale WireGuard, MTU 1280
-    Note over A: tailscale0, IPv6 and QUIC rejected,<br/>port 53 DNAT to 10.99.0.2,<br/>rule 5300 to table 100
-    A->>B: IPv4 on eth1, source 10.99.0.1
-    Note over B: forward only to tailscale0,<br/>table 52, masquerade
-    B->>M: WireGuard of the add-on, UDP 51820 via eth0
-    M->>S: request from the Mullvad address
-    S-->>C: reply, same path in reverse
-    alt plain DNS (port 53)
-        A->>B: DNAT to AdGuard Home on 10.99.0.2
-        B->>M: DoH to Quad9 inside the tunnel
-    end
-```
+![One client request: client to vpn-a over Tailscale, vpn-a to vpn-b over the transit link, vpn-b to the Mullvad exit through the add-on tunnel, then the website. Plain DNS is redirected to AdGuard Home, which asks Quad9 over DoH inside the tunnel.](images/packet-path.svg)
 
 1. **Client.** The Tailscale client sends all IPv4 traffic to `vpn-a`, which it uses as exit node.
    The packets travel in WireGuard, directly on UDP 41641 or through a Tailscale DERP relay.
@@ -73,14 +55,15 @@ sequenceDiagram
    main table by rule 5280, leaves towards `eth0`, and meets the drop policy.
 6. **Postrouting.** `oifname eth1 masquerade` gives the packet the source 10.99.0.1. CAKE on `eth1`
    (`nat dual-srchost`) reads conntrack to see the client's original address.
-7. **`vpn-b` forward chain.** It accepts only `eth1` from 10.99.0.1 to `tailscale0`. The routing
-   decision uses Tailscale's table 52, whose default route points at `tailscale0` while an exit
-   node is set.
+7. **`vpn-b` forward chain.** It accepts only `eth1` from 10.99.0.1 to `tailscale0`, and only
+   for destinations outside the tailnet (`ip daddr != 100.64.0.0/10`), so a client that
+   compromises `vpn-a` cannot reach other tailnet nodes through `vpn-b`. The routing decision uses
+   Tailscale's table 52, whose default route points at `tailscale0` while an exit node is set.
 8. **Postrouting on `vpn-b`.** Masquerade on `tailscale0` for 10.99.0.0/30.
 9. **Mullvad.** `tailscaled` on `vpn-b` encrypts the packet for the Mullvad exit node. The
    encrypted packet carries Tailscale's mark (0x80000) and leaves through `eth0` under the narrow
    transport rules. A capture on the bridge shows it as UDP 51820 to the Mullvad server (test 2:
-   33 564 of 33 593 frames).
+   33 564 of 33 593 packets).
 10. **Internet.** The Mullvad server forwards the request. The website sees `pt-lis-wg-201`,
     149.88.20.208 (tests 1 and 18).
 
@@ -107,7 +90,8 @@ DoH list) and a few custom rules. Blocked names get 0.0.0.0. Query log and stati
 AAAA answers are disabled. Upstream queries go to Quad9 by DoH to
 `https://9.9.9.9/dns-query` and `https://149.112.112.112/dns-query`, in parallel. They leave
 through `tailscale0`, so Quad9 sees the Mullvad address. Test 18 confirms it: of the resolvers that
-reach a test domain, all belong to the network that hosts Quad9 nodes.
+reach a test domain, all belong to the network that hosts Quad9 nodes, and `on.quad9.net` answers
+"yes.quad9.net" through the gateway, which only Quad9 does.
 
 What clients cannot do: DoT and DoQ on port 853 are rejected on `vpn-a`, DoH to the 18 listed
 resolver entries is rejected, DoH by name is blocked by the DoH list, and the Firefox canary
@@ -118,7 +102,8 @@ domain does not resolve. Test 9 covers each.
 On `vpn-a`:
 
 1. `nftables.service` loads the rules before `network-pre.target`. Input, forward and output
-   already drop.
+   already drop. `tailscaled` and `gw-routing` require this unit, so nothing forwards without the
+   firewall.
 2. `udp-gro-forwarding.service` sets `rx-udp-gro-forwarding` on `eth0` and `eth1`.
 3. [`gw-routing.service`](../gateway/ct-310-vpn-a/etc/systemd/system/gw-routing.service) runs
    after the network is online and before `tailscaled`. The script adds the blackhole route and the
@@ -127,29 +112,39 @@ On `vpn-a`:
 4. `tailscaled` starts and creates `tailscale0`.
 5. `gw-shaping.service` (bound to `tailscaled`) waits up to 30 s for `tailscale0`, then sets CAKE.
 
-On `vpn-b`: `nftables`, `udp-gro-forwarding`, `tailscaled`, then `gw-exitwatch` (it requires
-`tailscaled`). AdGuard Home starts as a normal service. If `tailscaled` comes up without an exit
+On `vpn-b`: `nftables`, `udp-gro-forwarding`, `tailscaled` (it requires `nftables.service`), then
+`gw-exitwatch` (it requires `tailscaled`). AdGuard Home starts as a normal service. If `tailscaled` comes up without an exit
 node, `gw-exitwatch` sets Lisbon after three failed checks.
 
 The order matters because test 5 found a bug here. In the first run, `gw-routing` ran before `eth1`
 had its address and failed with "Nexthop has invalid gateway". Nothing leaked, but the gateway
-stayed closed. The script now waits for the address. In the second run both containers rebooted
-under a client that requested a page every second: 2 requests failed (about 8 s), 103 succeeded,
-and 0 of 8 973 captured frames went to the page's addresses.
+stayed closed. The script now waits for the address. In run 2 both containers rebooted under a
+client that requested a page every second: 2 requests failed (about 8 s), 110 succeeded, and 0 of
+8 973 captured packets went to the page's addresses.
+
+### Shutdown
+
+The ruleset also has to survive the way down. Debian's `nftables.service` runs `nft flush ruleset`
+on stop, which left `vpn-b` with forwarding on and no firewall for a moment while it shut down: in
+run 3 of test 5 (2 December) one client SYN left by `eth0`. A systemd drop-in
+([`10-keep-rules.conf`](../gateway/common/etc/systemd/system/nftables.service.d/10-keep-rules.conf))
+empties `ExecStop`, so the rules stay loaded until the container is gone. After the fix, runs 4 and
+5 captured every frame of both containers: 0 leaked of 29 862 and of 46 890 frames, with 4 of 104
+and 2 of 107 requests failing during the reboot.
 
 ## Failures
 
 | Failure | What happens | Evidence |
 |---|---|---|
-| `tailscaled` stopped on `vpn-b` | No `tailscale0`, so forward and output drop. Clients time out. Back about 10 s after it starts. | Test 4a. Test 18 phase 2: down 109 s, nothing reached the Internet (15 of 15 probes as expected), Lisbon again 14 s after the start. |
+| `tailscaled` stopped on `vpn-b` | No `tailscale0`, so forward and output drop. Clients time out. Back about 10 s after it starts. | Test 4a. Test 18 phase 2 (2 December): down 55 s, nothing reached the Internet (15 of 15 probes as expected), Lisbon again 2 s after the start. |
 | Exit node removed on `vpn-b` | Table 52 has no default. The packet would go to `eth0` and is dropped. | Test 4b, recovery about 5 s. |
 | Mullvad server unreachable | Same drop. | Test 4c, about 5 s. |
-| Lisbon down | `gw-exitwatch` pings three resolvers every 10 s. After 3 failures it moves along Lisbon, Madrid, Barcelona, Bordeaux. | Test 17: Madrid after 56 s, Lisbon again when it returns. |
+| Lisbon down | `gw-exitwatch` pings three resolvers every 10 s. After 3 failures it moves along Lisbon, Madrid, Barcelona, Bordeaux. | Test 17: Madrid after 55 s, Lisbon again when it returns, 0 leaked of 45 897 frames. |
 | Transit link down on `vpn-a` | Link-down routes are ignored, so the blackhole applies and connections fail at once. | Test 4d. |
 | Route changes under a live flow | Established packets are accepted only between the allowed interface pairs, so a rerouted packet is dropped. | Test 16: 0 packets outside the tunnel. |
-| Reboot of both containers | The firewall is up before the network. | Test 5. |
+| Reboot of both containers | The firewall is up before the network and stays up until shutdown ends. | Test 5, runs 4 and 5: 0 leaked of 29 862 and 46 890 frames. |
 | AdGuard Home stops | Port 53 on `vpn-b` has no listener, so queries fail. Nothing falls back to another resolver. | Not tested. |
 | `vpn-a` down | Clients cannot reach their exit node. `vpn-b` is unaffected. | Not tested. |
 
-In every tested case the capture on the host bridge shows 0 plain packets from either container.
+In every tested case the capture on the host bridge shows no leaked frame or plain packet from either container (tests 4 and 16 count packets to the test destinations, tests 5, 17 and 18 classify every frame).
 The tests and their scripts are described in [testing methodology](testing-methodology.md).

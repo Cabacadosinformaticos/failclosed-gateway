@@ -25,27 +25,18 @@ selects `vpn-a` as exit node and gets:
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    C["Tailnet clients<br/>phone, laptop"] -- "WireGuard (Tailscale)" --> A
-    subgraph host["Proxmox host"]
-        A["vpn-a (LXC)<br/>exit node<br/>nftables, CAKE"] -- "transit 10.99.0.0/30<br/>internal bridge" --> B["vpn-b (LXC)<br/>AdGuard Home<br/>Mullvad exit node"]
-    end
-    B -- "WireGuard (Mullvad add-on)" --> M["Mullvad server<br/>pt-lis-wg-201"]
-    M --> I(("Internet"))
-    B -. "DoH, inside the tunnel" .-> Q["Quad9"]
-```
+![Clients reach vpn-a over Tailscale; vpn-a forwards only to vpn-b over a private transit link; vpn-b sends everything through the Mullvad add-on tunnel. Direct paths to the LAN or the Internet are dropped on both containers.](docs/images/architecture.svg)
 
 | Container | Role |
 |---|---|
-| `vpn-a` | Advertises the exit node to the tailnet. Policy routing sends all client traffic to `vpn-b` over a private transit link; nothing from a client may leave by the LAN. Redirects every plain DNS query to AdGuard Home, rejects DoT, known DoH resolvers, QUIC and IPv6. CAKE keeps latency low under load. |
+| `vpn-a` | Advertises the exit node to the tailnet. Policy routing sends all client traffic to `vpn-b` over a private transit link; nothing from a client may leave by the LAN. Redirects every plain DNS query to AdGuard Home, rejects DoT, known DoH resolvers, QUIC and IPv6. CAKE shares the link per client without a rate cap. |
 | `vpn-b` | Uses a Mullvad exit node of the Tailscale add-on. Runs AdGuard Home (HaGeZi Pro, AdGuard DNS filter, HaGeZi TIF, DoH list) with Quad9 over DoH as upstream. Its firewall only lets `vpn-a`'s traffic out through the tunnel. `gw-exitwatch` moves to another Mullvad node when Lisbon fails and back when it returns. |
 
 ### Why two containers and not one
 
-- **Two trust zones.** `vpn-a` faces the clients; `vpn-b` holds the Mullvad identity and the DNS
+- **Two trust zones.** `vpn-a` faces the clients; `vpn-b` holds the node key the add-on is tied to and the DNS
   filter. A client that compromises `vpn-a` still finds a second firewall that only forwards into
-  the tunnel, and no Mullvad credentials.
+  the tunnel, and no add-on node key.
 - **Two independent kill switches.** Each container drops by default. A routing mistake, a
   restarted daemon or a missing route on one side is caught by the other (tests 4, 16 and 18).
 - **No routing conflict.** Tailscale does not document a node that offers an exit node and
@@ -56,7 +47,17 @@ flowchart LR
 
 ## Install
 
-On a Proxmox VE 9 host:
+On a Proxmox VE 9 host, as root, in one line:
+
+```sh
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Cabacadosinformaticos/failclosed-gateway/main/install/bootstrap.sh)"
+```
+
+It downloads the repository tarball for the latest release tag (or `main`; set `GW_REF` to pick
+a tag or branch), runs the installer, and needs only `curl` and `tar`. Preview it without
+changing anything with `bash -c "$(curl -fsSL https://raw.githubusercontent.com/Cabacadosinformaticos/failclosed-gateway/main/install/bootstrap.sh)" _ --dry-run`.
+
+Or clone the repository and run the installer from the checkout:
 
 ```sh
 git clone https://github.com/Cabacadosinformaticos/failclosed-gateway.git
@@ -67,7 +68,9 @@ bash failclosed-gateway/install/install.sh
 The installer creates the transit bridge and both containers, installs Tailscale, AdGuard Home
 and every file under [`gateway/`](gateway/), then prints the steps that need a person: logging in
 to Tailscale, enabling the Mullvad add-on for `vpn-b`, approving `vpn-a` as exit node and setting
-the tailnet DNS. Details in [`install/README.md`](install/README.md).
+the tailnet DNS. Useful options: `--admin-host IP` (repeatable) also admits an address to the
+firewall administration and `--allow-unverified` permits an AdGuard Home download without a
+verifiable checksum. Details in [`install/README.md`](install/README.md).
 
 ## Documentation
 
@@ -87,25 +90,28 @@ Every claim above is measured. Scripts are in [`tests/`](tests/), raw outputs an
 
 | Test | Result |
 |---|---|
-| Leak sweep (18): every frame both containers sent during 2 min of probes, tunnel up and down | 0 leaked of 9 446 |
-| DNS leak (3, 18): resolvers that reach a test domain | only Quad9, through the tunnel |
+| Leak sweep (18): every frame both containers sent while the probes ran, tunnel up and down | 0 leaked of 20 248 frames; 15 of 15 probes pass with the tunnel up and down. A positive control (3 frames let out on purpose) was caught 3 of 3 |
+| DNS leak (3, 18): resolvers that reach a test domain | only Quad9, through the tunnel (`on.quad9.net` check) |
 | WebRTC (3, 18): address seen over STUN | only the Mullvad exit |
-| Tunnel failures (4), established flows (16), failover (17) | 0 packets outside the tunnel |
-| Exit failover (17): Lisbon blocked | Madrid after 56 s, back to Lisbon when it returns |
-| Filtering (7): turtlecute ad and tracker hosts | 126 of 126 blocked, 0 of 145 essential hosts |
+| Tunnel failures (4), established flows (16) | 0 packets to the test destinations |
+| Boot (5): both containers rebooted under a client, after the shutdown fix | 0 leaked of 29 862 and of 46 890 frames; 4 of 104 and 2 of 107 page requests failed during the reboot |
+| Exit failover (17): Lisbon blocked | Madrid after 55 s, back to Lisbon when it returns; 0 leaked of 45 897 frames |
+| Filtering (7): turtlecute ad and tracker hosts | 126 of 126 blocked; 145 of 146 essential hosts resolve, the other is Quad9's DoH name, blocked on purpose |
 | Retention (10): canary domains after reboot, on disk and raw volume | 0 traces |
-| Throughput (20): gateway vs the Mullvad node on the laptop | 1 371 vs 718 Mbit/s median, 29 vs 28 ms |
+| Throughput (20): gateway vs the Mullvad node on the laptop vs no VPN | median 1 371 Mbit/s (542 to 1 402) vs 718 (561 to 739) vs 1 970 (1 933 to 1 973); 29, 28 and 4 ms |
+| Load (15): three 20 s downloads from the laptop | median 1 075 Mbit/s (866 to 1 355); each container used about one core at full speed (average 68 to 99 %, peak 114 %) |
 | Two clients at once (11) | 1 074 + 402 Mbit/s, phone at its Wi-Fi ceiling |
-| CI (every push) | Both real firewalls loaded in network namespaces: 9 kill-switch cases pass |
+| CI (every push) | Both real firewalls loaded in network namespaces: 9 kill-switch cases, each with a listener so it can fail, plus a negative control that removes the rules and requires the blocked cases to get through |
 
 ## The QUIC finding
 
-Some clients stalled every few seconds through the gateway. The cause is the tunnel MTU: the
-client side of Tailscale carries 1 280-byte packets, and a QUIC server that sends larger
-datagrams and ignores the ICMP "fragmentation needed" reply loses them. Measured per service with
-QUIC allowed (test 19): Google sent 23 182 QUIC packets to a phone and none was too big;
-ByteDance's CDN (TikTok) sent 335 that were. The gateway now rejects QUIC from clients, so every
-app falls back to TCP at once, where the MSS clamp keeps segments within the tunnel.
+In daily use, short-video apps paused every few seconds through the gateway. The client side of
+Tailscale carries 1 280-byte packets, and a QUIC server that sends larger datagrams loses them
+unless it reacts to the ICMP "fragmentation needed" reply. Measured per service with QUIC allowed
+for 10 minutes on a phone (test 19): Google sent 23 182 QUIC packets and none was too big for the
+tunnel; ByteDance's CDN (TikTok) sent 3 669, and 335 of them were. The gateway now rejects QUIC
+from clients, so every app uses TCP from the start, where the MSS clamp keeps segments within the
+tunnel, and the pauses stopped.
 
 ## VPN provider options
 
@@ -136,8 +142,9 @@ docs/              architecture, threat model, decisions, methodology, providers
 ## Known limits
 
 - DoH to a resolver that is not on the block list, by IP, bypasses the filter (not the VPN).
-- A process inside a container that can set Tailscale's firewall mark can reach TCP 443 outside
-  the tunnel, because Tailscale's own control traffic needs it (test 14).
+- A process inside a container that can set Tailscale's firewall mark can send outside the
+  tunnel on the ports Tailscale's own traffic needs: TCP 80 and 443, UDP 3478 and UDP from port
+  41641 (test 14). Setting the mark needs root inside the container.
 - Clients need their own kill switch for the moments when they are not connected to the tailnet
   (Android: "Always-on VPN" and "Block connections without VPN").
 
