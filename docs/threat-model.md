@@ -119,6 +119,24 @@ and relay addresses that follows the DERP map. We have not done that.
 client is not connected to the tailnet, or turns the exit node off, its traffic leaves by its own
 network. On Android the options "Always-on VPN" and "Block connections without VPN" cover this.
 
+**Fingerprinting is out of the gateway's reach.** The gateway hides the home address, not the
+device. We looked at countering fingerprinting on the gateway and found it not feasible:
+
+- Browser fingerprinting (canvas, fonts, screen, user agent, extensions) runs in JavaScript inside
+  HTTPS. Changing it would mean intercepting TLS, with our own certificate on every client, which
+  breaks the end-to-end encryption the project protects.
+- The TCP/IP stack fingerprint (TTL, window size, TCP options) shows the client's operating system.
+  nftables can rewrite the TTL but not the window or the options, and a Linux TTL on a Windows stack
+  is a rarer, easier-to-track combination than the original.
+- The TLS handshake fingerprint (JA3, JA4) is set by the client and would only change behind a
+  TLS-terminating proxy, which is interception again.
+
+What the gateway does is DNS blocking. On 10 December vpn-b's AdGuard Home answered 0.0.0.0 for
+FingerprintJS, ThreatMetrix and PerimeterX's main domain, while the anti-fraud services of iovation,
+Sift, Forter, DataDome and SEON resolved; we keep those open because banks and shops use them to
+check payments and sign-ins. The effective defence is on the client: a browser that makes these
+traits uniform, such as Mullvad Browser, Tor Browser or Firefox with `privacy.resistFingerprinting`.
+
 **Trust in Tailscale and Mullvad.** Tailscale's coordination server distributes the keys, including
 those of the Mullvad exit nodes, and could add a node to the tailnet. Mullvad sees the destinations
 of everything that leaves. We reduce what each learns about clients. We do not remove them from the

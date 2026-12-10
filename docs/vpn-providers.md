@@ -44,25 +44,44 @@ Proton VPN, IVPN and other providers are not offered through Tailscale. Mullvad 
 servers Tailscale offers as exit nodes through the add-on. With any other provider, `vpn-b` runs a standard WireGuard
 client with the provider's configuration, and the firewall allows only that tunnel.
 
+The installer offers this path: `--provider mullvad`, `--provider proton` or
+`--provider wireguard`, with the provider's configuration file passed as `--wg-config PATH`. It is
+experimental. The firewall is tested in CI, but the full install has not been run against a live
+provider.
+
 We have not compared the providers in our tests. What each of them logs, where its servers are and
 which features it adds (port forwarding, multi-hop, server lists) are claims we leave to their own
 documentation.
 
-### What changes on `vpn-b` with a standalone tunnel
+### What the installer does for a standalone tunnel
 
-- **Firewall.** The forward and output rules name `wg0` where they now name `tailscale0`.
-  Masquerade moves to `wg0`. The output chain allows UDP to the provider's endpoint on `eth0`. The
-  rule uses the address, never a name, because a lookup would need a path before the tunnel.
+With a WireGuard provider the installer builds this on `vpn-b`:
+
+- **Firewall.** It pushes `gateway/variants/wireguard/ct-311-vpn-b/etc/nftables.conf` over
+  `/etc/nftables.conf`. The forward and output rules name `wg0` where the add-on ruleset names
+  `tailscale0`, and masquerade moves to `wg0`. The output chain allows UDP to the provider's
+  endpoint on `eth0`. The endpoint is a literal IPv4 address taken from the configuration file,
+  never a name, because a lookup would need a path before the tunnel exists. The input DNS accept
+  on `tailscale0` and the marked Tailscale transport rules stay, so `tailscaled` keeps serving DNS
+  to tailnet clients and the tailnet keeps reaching `vpn-b`.
 - **Routing.** `wg-quick` with `AllowedIPs = 0.0.0.0/0` puts its own rules at priority 32764 and
-  32765. Tailscale's rules (5210 to 5270) come first, so Tailscale's marked packets would keep using
-  the main table if `tailscaled` stays for administration. We would test this.
-- **Fallback.** A blackhole default in the table that leads to `wg0`, as in
-  [`gw-routing`](../gateway/ct-310-vpn-a/usr/local/sbin/gw-routing), so a missing tunnel drops
-  traffic.
-- **Failover.** [`gw-exitwatch`](../gateway/ct-311-vpn-b/usr/local/sbin/gw-exitwatch) keeps its
-  probes and thresholds, but its `use()` step would bring up the next configuration with `wg-quick`.
+  32765. Tailscale's rules (5210 to 5270) come first, so Tailscale's marked packets keep using the
+  main table while `tailscaled` stays for administration and DNS.
+- **Configuration.** The installer validates exactly one `[Interface]` and one `[Peer]`, an IPv4
+  endpoint, and an `AllowedIPs` entry for `0.0.0.0/0`. It drops `DNS` lines and IPv6 entries from
+  `Address` and `AllowedIPs`, then writes `/etc/wireguard/wg0.conf` with mode 600.
+- **Services.** It installs `wireguard-tools`, enables `wg-quick@wg0`, and loads the `wireguard`
+  module on the host. [`gw-exitwatch`](../gateway/ct-311-vpn-b/usr/local/sbin/gw-exitwatch) stays
+  off because it only moves between add-on exit nodes.
 - **Unchanged.** `vpn-a`, the clients, AdGuard Home and its Quad9 upstream (it uses the default
   route, which is now `wg0`).
+
+The kill switch is the nftables policy: if `wg0` goes away and a route sends traffic to `eth0`, the
+forward and output chains drop it. CI tests this with the real ruleset in network namespaces. The
+full install has not been run against a live provider, and failover between provider servers is
+not implemented. A blackhole default in the table that leads to `wg0`, as in
+[`gw-routing`](../gateway/ct-310-vpn-a/usr/local/sbin/gw-routing), remains a design idea for that
+work; the WireGuard ruleset relies on the firewall instead.
 
 ## Future work: several providers at once
 

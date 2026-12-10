@@ -1,0 +1,18 @@
+# 2026-12-10T16:50:24+00:00 Fingerprinting services resolved through vpn-b's AdGuard Home (getent in CT 311, resolv.conf 127.0.0.1)
+# 0.0.0.0 = blocked by the filter lists
+fpjs.io                      0.0.0.0
+api.fpjs.io                  0.0.0.0
+fpcdn.io                     0.0.0.0
+fpnpmcdn.net                 0.0.0.0
+openfpcdn.io                 0.0.0.0
+h.online-metrix.net          0.0.0.0
+mpsnare.iesnare.com          104.16.150.240
+ci-mpsnare.iovation.com      172.64.152.112
+cdn.siftscience.com          34.96.67.224
+cdn4.forter.com              108.157.113.53
+js.datadome.co               99.84.9.111
+client.perimeterx.net        0.0.0.0
+client.px-cloud.net          151.101.1.40
+cdn.seondf.com               188.114.96.5
+browserleaks.com             104.236.69.55
+amiunique.org                193.49.213.21
