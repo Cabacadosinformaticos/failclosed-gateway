@@ -1,0 +1,13 @@
+[Unit]
+Description=Refresh the Tailscale address set of the gateway firewall
+After=tailscaled.service
+Wants=tailscaled.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/gw-sets update-ts
+StateDirectory=gw
+ReadWritePaths=/var/lib/gw
+ProtectSystem=strict
+NoNewPrivileges=yes
+PrivateTmp=yes

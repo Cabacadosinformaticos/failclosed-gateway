@@ -1,0 +1,404 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2310
+# set_exists is called from if conditions on purpose: its exit status is the result.
+#
+# gw-sets: keep the dynamic entries of the gateway nftables sets current.
+#
+#   gw-sets restore     re-add the cached entries after nftables loaded /etc/nftables.conf
+#   gw-sets update-ts   refresh ts_v4 from `tailscale debug derp-map` and the control names
+#   gw-sets update-doh  rebuild doh_v4 from the static block and, in hagezi mode, a download
+#
+# --print prints the final element list and its count instead of loading it.
+# Environment (used by CI): GW_NFT_CONF, GW_STATE_DIR, GW_DOH_CONF, GW_DOH_ALLOW, GW_TAILSCALE.
+#
+# Every set change is one nft transaction (flush set followed by add element), so the set is
+# never empty in between. A failed check leaves the previous set and cache in place: a stale
+# set only loses relay or control connectivity, it never lets traffic through.
+set -euo pipefail
+
+GW_NFT_CONF=${GW_NFT_CONF:-/etc/nftables.conf}
+GW_STATE_DIR=${GW_STATE_DIR:-/var/lib/gw}
+GW_DOH_CONF=${GW_DOH_CONF:-/etc/gw/doh.conf}
+GW_DOH_ALLOW=${GW_DOH_ALLOW:-/etc/gw/doh-allow.txt}
+GW_TAILSCALE=${GW_TAILSCALE:-tailscale}
+
+PRINT=false
+COMMAND=""
+
+die() { printf '[error] %s\n' "$*" >&2; exit 1; }
+
+log_run() { # set, static count, dynamic count, result
+    printf 'gw-sets: set=%s static=%s dynamic=%s result=%s\n' "$1" "$2" "$3" "$4"
+}
+
+usage() {
+    cat <<'EOF'
+Usage: gw-sets [--print] restore|update-ts|update-doh
+
+  restore     re-add the entries cached in /var/lib/gw to the sets just loaded from
+              /etc/nftables.conf (no network; a missing cache is fine)
+  update-ts   refresh the Tailscale control, login and log addresses plus the DERP relays
+  update-doh  rebuild doh_v4 from the static block in /etc/nftables.conf and, when
+              DOH_MODE=hagezi, the downloaded list minus /etc/gw/doh-allow.txt
+
+  --print     print the final element list and count instead of loading it
+EOF
+}
+
+# ---------------------------------------------------------------- validation
+# One awk pass instead of a bash loop: the HaGeZi list has about 1 500 lines and restore runs
+# inside nftables.service at boot, so validation must take milliseconds, not seconds.
+# Accepts a dotted IPv4 address or an IPv4/16..32 prefix that does not touch 0.0.0.0/8,
+# 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 or
+# 224.0.0.0/3. Octets with a leading zero are refused. Comments (#) and blanks are skipped.
+valid_entries() { # lines on stdin; print only the valid entries
+    awk '
+        function overlaps(lo, hi, rb, rp,    size, rlo, rhi) {
+            size = 2 ^ (32 - rp); rlo = int(rb / size) * size; rhi = rlo + size - 1
+            return lo <= rhi && rlo <= hi
+        }
+        {
+            line = $0; sub(/#.*/, "", line); gsub(/[[:space:]]/, "", line)
+            if (line == "") next
+            addr = line; prefix = 32
+            if (index(line, "/") > 0) {
+                addr = substr(line, 1, index(line, "/") - 1)
+                prefix = substr(line, index(line, "/") + 1)
+                if (prefix !~ /^[0-9]+$/ || prefix + 0 < 16 || prefix + 0 > 32) next
+                prefix = prefix + 0
+            }
+            if (addr !~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/) next
+            n = split(addr, o, ".")
+            bad = 0
+            for (i = 1; i <= 4; i++) if (length(o[i]) > 3 || o[i] + 0 > 255 || o[i] ~ /^0[0-9]/) bad = 1
+            if (bad) next
+            base = ((o[1] * 256 + o[2]) * 256 + o[3]) * 256 + o[4]
+            size = 2 ^ (32 - prefix); lo = int(base / size) * size; hi = lo + size - 1
+            if (overlaps(lo, hi, 0, 8) || overlaps(lo, hi, 167772160, 8) ||
+                overlaps(lo, hi, 1681915904, 10) || overlaps(lo, hi, 2130706432, 8) ||
+                overlaps(lo, hi, 2851995648, 16) || overlaps(lo, hi, 2886729728, 12) ||
+                overlaps(lo, hi, 3232235520, 16) || overlaps(lo, hi, 3758096384, 3)) next
+            # Canonical form: host bits of a prefix cleared, so nft never sees 8.8.8.8/24.
+            if (prefix == 32) { print o[1] + 0 "." o[2] + 0 "." o[3] + 0 "." o[4] + 0; next }
+            a = int(lo / 16777216); b = int(lo / 65536) % 256; c = int(lo / 256) % 256; d = lo % 256
+            print a "." b "." c "." d "/" prefix
+        }
+    '
+}
+
+# ---------------------------------------------------------------- static entries
+static_tokens() { # marker name, for example doh-static
+    [ -r "$GW_NFT_CONF" ] || return 0
+    awk -v begin="# BEGIN $1" -v end="# END $1" '
+        index($0, begin) > 0 { inside = 1; next }
+        index($0, end) > 0 { inside = 0; exit }
+        inside { print }
+    ' "$GW_NFT_CONF" |
+        sed -e 's/#.*//' |
+        tr ',[:space:]' '\n' |
+        sed -e '/^[[:space:]]*$/d'
+}
+
+static_list() { # marker name; validated static entries on stdout
+    static_tokens "$1" | valid_entries
+}
+
+count_static() { # marker name
+    static_list "$1" | wc -l | tr -d ' '
+}
+
+set_exists() { # set name
+    nft list set inet gw "$1" >/dev/null 2>&1
+}
+
+conf_value() { # variable name in $GW_DOH_CONF
+    sed -n "s/^[[:space:]]*$1=//p" "$GW_DOH_CONF" |
+        tail -n 1 |
+        sed -e 's/#.*//' -e 's/[[:space:]]*$//' |
+        tr -d "\"'"
+}
+
+# ---------------------------------------------------------------- state and apply
+write_cache() { # path; content on stdin
+    local path=$1 tmp
+    mkdir -p "$(dirname "$path")"
+    tmp=$(mktemp "$path.XXXXXX")
+    cat > "$tmp"
+    chmod 0644 "$tmp"
+    mv -f "$tmp" "$path"
+}
+
+apply_elements() { # set, static count, dynamic count; element lines on stdin
+    local set=$1 static_count=$2 dynamic_count=$3
+    local element script first=true
+    local -a elements=()
+    mapfile -t elements
+
+    if [ "$PRINT" = true ]; then
+        printf '%s\n' "${elements[@]}"
+        printf 'count=%s\n' "${#elements[@]}"
+        log_run "$set" "$static_count" "$dynamic_count" "printed"
+        return 0
+    fi
+
+    script=$(mktemp "${TMPDIR:-/tmp}/gw-sets.XXXXXX")
+    {
+        printf 'flush set inet gw %s\n' "$set"
+        if [ "${#elements[@]}" -gt 0 ]; then
+            printf 'add element inet gw %s { ' "$set"
+            for element in "${elements[@]}"; do
+                if $first; then
+                    first=false
+                else
+                    printf ', '
+                fi
+                printf '%s' "$element"
+            done
+            printf ' }\n'
+        fi
+    } > "$script"
+    if ! nft -c -f "$script"; then
+        rm -f "$script"
+        die "nft rejected the generated update for $set; keeping the previous set"
+    fi
+    nft -f "$script"
+    rm -f "$script"
+    log_run "$set" "$static_count" "$dynamic_count" "applied"
+}
+
+restore_set() { # set, cache file, static marker
+    local set=$1 cache=$2 marker=$3
+    local static_count dynamic_count script element first=true
+    local -a entries=()
+
+    static_count=$(count_static "$marker")
+    if ! set_exists "$set"; then
+        log_run "$set" "$static_count" 0 "skipped (set missing)"
+        return 0
+    fi
+    if [ ! -r "$GW_STATE_DIR/$cache" ]; then
+        log_run "$set" "$static_count" 0 "no cache"
+        return 0
+    fi
+    mapfile -t entries < <(valid_entries < "$GW_STATE_DIR/$cache")
+    dynamic_count=${#entries[@]}
+    if [ "$dynamic_count" -eq 0 ]; then
+        log_run "$set" "$static_count" 0 "empty cache"
+        return 0
+    fi
+    if [ "$PRINT" = true ]; then
+        printf '%s\n' "${entries[@]}"
+        printf 'count=%s\n' "$dynamic_count"
+        log_run "$set" "$static_count" "$dynamic_count" "printed"
+        return 0
+    fi
+
+    script=$(mktemp "${TMPDIR:-/tmp}/gw-sets.XXXXXX")
+    {
+        printf 'add element inet gw %s { ' "$set"
+        for element in "${entries[@]}"; do
+            if $first; then
+                first=false
+            else
+                printf ', '
+            fi
+            printf '%s' "$element"
+        done
+        printf ' }\n'
+    } > "$script"
+    if ! nft -c -f "$script"; then
+        rm -f "$script"
+        die "nft rejected the cached $set entries; keeping the set as it is"
+    fi
+    nft -f "$script"
+    rm -f "$script"
+    log_run "$set" "$static_count" "$dynamic_count" "restored"
+}
+
+# ---------------------------------------------------------------- commands
+cmd_restore() {
+    restore_set ts_v4 ts-v4.txt ts-static
+    if set_exists doh_v4; then
+        restore_set doh_v4 doh-v4.txt doh-static
+    else
+        log_run doh_v4 0 0 "skipped (no doh_v4)"
+    fi
+}
+
+cmd_update_ts() {
+    local derp_map="" static_count
+    local -a ts_cmd=() static=() derp=() control=() dynamic=()
+    read -r -a ts_cmd <<< "$GW_TAILSCALE"
+    [ "${#ts_cmd[@]}" -gt 0 ] || die "GW_TAILSCALE is empty"
+    command -v "${ts_cmd[0]}" >/dev/null 2>&1 ||
+        die "command not found: ${ts_cmd[0]}"
+    if ! derp_map=$("${ts_cmd[@]}" debug derp-map 2>/dev/null); then
+        die "tailscale debug derp-map failed; keeping the previous set and cache"
+    fi
+
+    mapfile -t static < <(static_list ts-static)
+    static_count=${#static[@]}
+    [ "$static_count" -gt 0 ] ||
+        die "no static entries between # BEGIN ts-static and # END ts-static in $GW_NFT_CONF"
+    if ! set_exists ts_v4; then
+        log_run ts_v4 "$static_count" 0 "skipped (set missing)"
+        return 0
+    fi
+
+    # The IPv4 fields are the DERP relays. In the derp map they may carry a :port, which
+    # the sed below strips. Resolving every HostName as well covers a node that publishes
+    # only a host name, and a node that has both only duplicates its own address, which
+    # sort -u removes.
+    mapfile -t derp < <(
+        {
+            printf '%s\n' "$derp_map" |
+                grep -oE '"IPv4"[[:space:]]*:[[:space:]]*"[^"]*"' 2>/dev/null ||
+                true
+            printf '%s\n' "$derp_map" |
+                grep -oE '"HostName"[[:space:]]*:[[:space:]]*"[^"]*"' 2>/dev/null |
+                sed -E 's/.*"([^"]*)"$/\1/' |
+                while IFS= read -r host; do
+                    [ -n "$host" ] || continue
+                    getent ahostsv4 "$host" 2>/dev/null | awk '{ print $1 }' || true
+                done ||
+                true
+        } | sed -E -e 's/.*"([^"]*)"$/\1/' -e 's/:[0-9]+$//' | valid_entries | sort -u
+    )
+    if [ "${#derp[@]}" -lt 10 ]; then
+        die "only ${#derp[@]} DERP addresses (need at least 10); keeping the previous set and cache"
+    fi
+
+    mapfile -t control < <(
+        for host in controlplane.tailscale.com login.tailscale.com \
+            log.tailscale.com log.tailscale.io; do
+            getent ahostsv4 "$host" 2>/dev/null | awk '{ print $1 }' || true
+        done | valid_entries | sort -u
+    )
+    mapfile -t dynamic < <(
+        {
+            printf '%s\n' "${derp[@]}"
+            printf '%s\n' "${control[@]}"
+        } | sed -e '/^[[:space:]]*$/d' | sort -u
+    )
+
+    {
+        printf '%s\n' "${static[@]}"
+        printf '%s\n' "${dynamic[@]}"
+    } | apply_elements ts_v4 "$static_count" "${#dynamic[@]}"
+
+    if [ "$PRINT" = false ]; then
+        {
+            printf '%s\n' "${dynamic[@]}"
+        } | write_cache "$GW_STATE_DIR/ts-v4.txt"
+    fi
+}
+
+cmd_update_doh() {
+    local mode url min max static_count downloaded_count dynamic_count
+    local -a static=() downloaded=() allowed=() dynamic=()
+    local entry allow skip download
+
+    [ -r "$GW_DOH_CONF" ] || die "missing configuration file: $GW_DOH_CONF"
+    mode=$(conf_value DOH_MODE); mode=${mode:-static}
+    url=$(conf_value DOH_URL)
+    min=$(conf_value DOH_MIN); min=${min:-500}
+    max=$(conf_value DOH_MAX); max=${max:-20000}
+    case $mode in
+        static|hagezi) ;;
+        *) die "DOH_MODE must be static or hagezi, not '$mode'" ;;
+    esac
+    case $min in ''|*[!0-9]*) die "DOH_MIN must be a number" ;; esac
+    case $max in ''|*[!0-9]*) die "DOH_MAX must be a number" ;; esac
+
+    if ! set_exists doh_v4; then
+        log_run doh_v4 0 0 "skipped (no doh_v4)"
+        return 0
+    fi
+
+    mapfile -t static < <(static_list doh-static)
+    static_count=${#static[@]}
+    [ "$static_count" -gt 0 ] ||
+        die "no static entries between # BEGIN doh-static and # END doh-static in $GW_NFT_CONF"
+
+    dynamic=()
+    if [ "$mode" = hagezi ]; then
+        [ -n "$url" ] || die "DOH_URL is empty; keeping the previous set"
+        mkdir -p "$GW_STATE_DIR"
+        download=$(mktemp "${TMPDIR:-/tmp}/gw-doh.XXXXXX")
+        if ! curl -fsS --max-time 30 "$url" -o "$download"; then
+            if [ -r "$GW_STATE_DIR/doh-hagezi.txt" ]; then
+                cp "$GW_STATE_DIR/doh-hagezi.txt" "$download"
+                # A warning on stderr keeps stdout to the single result line.
+                printf 'gw-sets: download failed, using the cached copy\n' >&2
+            else
+                rm -f "$download"
+                die "download failed: $url (no cached copy); keeping the previous set"
+            fi
+        fi
+        mapfile -t downloaded < <(valid_entries < "$download")
+        downloaded_count=${#downloaded[@]}
+        if [ "$downloaded_count" -lt "$min" ] || [ "$downloaded_count" -gt "$max" ]; then
+            rm -f "$download"
+            die "downloaded list has $downloaded_count valid IPv4 entries (allowed $min..$max); keeping the previous set"
+        fi
+        if [ -r "$GW_DOH_ALLOW" ]; then
+            mapfile -t allowed < <(valid_entries < "$GW_DOH_ALLOW")
+        else
+            allowed=()
+        fi
+        for entry in "${downloaded[@]}"; do
+            skip=false
+            for allow in "${allowed[@]}"; do
+                if [ "$entry" = "$allow" ]; then
+                    skip=true
+                    break
+                fi
+            done
+            if [ "$skip" = false ]; then
+                dynamic+=("$entry")
+            fi
+        done
+        if [ "$PRINT" = false ]; then
+            write_cache "$GW_STATE_DIR/doh-hagezi.txt" < "$download"
+        fi
+        rm -f "$download"
+    fi
+    dynamic_count=${#dynamic[@]}
+
+    {
+        printf '%s\n' "${static[@]}"
+        if [ "$dynamic_count" -gt 0 ]; then
+            printf '%s\n' "${dynamic[@]}"
+        fi
+    } | apply_elements doh_v4 "$static_count" "$dynamic_count"
+
+    if [ "$PRINT" = false ]; then
+        {
+            if [ "$dynamic_count" -gt 0 ]; then
+                printf '%s\n' "${dynamic[@]}"
+            fi
+        } | write_cache "$GW_STATE_DIR/doh-v4.txt"
+    fi
+}
+
+# ---------------------------------------------------------------- main
+while [ $# -gt 0 ]; do
+    case $1 in
+        --print) PRINT=true; shift ;;
+        -h|--help) usage; exit 0 ;;
+        restore|update-ts|update-doh)
+            [ -z "$COMMAND" ] || die "only one subcommand is allowed"
+            COMMAND=$1
+            shift
+            ;;
+        *) die "unknown argument: $1 (try --help)" ;;
+    esac
+done
+
+[ -n "$COMMAND" ] || { usage >&2; exit 2; }
+
+case $COMMAND in
+    restore) cmd_restore ;;
+    update-ts) cmd_update_ts ;;
+    update-doh) cmd_update_doh ;;
+esac

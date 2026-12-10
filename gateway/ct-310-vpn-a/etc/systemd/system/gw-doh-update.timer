@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh the DoH address set of the gateway firewall
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1d
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

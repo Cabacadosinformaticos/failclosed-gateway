@@ -1,0 +1,7 @@
+# Addresses that must never be blocked by the downloaded DoH list, one IPv4 address per
+# line. A line whose first non-blank character is # is a comment.
+#
+# gw-sets removes an exact single-address entry from the HaGeZi download when its address
+# appears here. It cannot punch a hole in an entry from the curated static list, including
+# the /24 blocks (for example 45.90.28.0/24): edit the static block in /etc/nftables.conf
+# instead.

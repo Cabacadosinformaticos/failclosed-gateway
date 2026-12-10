@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh the DoH address set of the gateway firewall
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/gw-sets update-doh
+StateDirectory=gw
+ReadWritePaths=/var/lib/gw
+ProtectSystem=strict
+NoNewPrivileges=yes
+PrivateTmp=yes
