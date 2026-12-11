@@ -4,8 +4,9 @@
 the empty transit bridge, both Debian 13 containers, every package, every file under `gateway/`,
 and the systemd services. It follows the community helper script style: one command, a plan,
 a confirmation, and a numbered list of manual steps at the end. It also asks which provider
-vpn-b exits through: the tested Tailscale Mullvad add-on (the default) or an experimental
-WireGuard tunnel to Mullvad, Proton VPN or another provider.
+vpn-b exits through (the tested Tailscale Mullvad add-on by default, or an experimental
+WireGuard tunnel to Mullvad, Proton VPN or another provider) and which DoH block list vpn-a
+uses (a curated static list by default, or that list plus HaGeZi's refreshed download).
 
 It does **not** log in to Tailscale, enable the Mullvad add-on, change tailnet DNS, or choose an
 exit node on a client. Those need the Tailscale admin console and are listed below.
@@ -79,6 +80,7 @@ install fails it is kept and printed so the logs and files can be inspected.
 | `--storage NAME` | `local-lvm` | rootfs storage |
 | `--admin-host IP` | host LAN address | also allow administration from `IP`; repeatable |
 | `--provider KEY` | `tailscale-mullvad` | vpn-b exit: `tailscale-mullvad`, `mullvad`, `proton` or `wireguard` |
+| `--doh-list MODE` | `static` | vpn-a DoH block list: `static` (curated) or `hagezi` (curated plus the daily download) |
 | `--wg-config PATH` | none | WireGuard configuration file on the host; required for the WireGuard providers with `--yes` |
 | `--check-wg-config PATH` | none | validate `PATH` and print the normalised configuration with the PrivateKey hidden, then exit |
 | `--allow-unverified` | off | install AdGuard Home even when no release checksum can be verified |
@@ -130,6 +132,29 @@ same validation and normalisation alone and prints the result with the PrivateKe
 WireGuard providers are experimental: the firewall is tested in CI, the full install was not run
 against a live provider.
 
+## DoH block list
+
+Without `--doh-list`, the script asks on a terminal after the provider question, with the same
+`whiptail` or numbered-prompt pattern. With `--yes`, or when stdin is not a terminal, it uses
+the default.
+
+| Mode | What vpn-a blocks |
+|---|---|
+| `static` | the curated list of 56 resolver addresses in the `doh-static` block of vpn-a's `/etc/nftables.conf` |
+| `hagezi` | that curated list plus HaGeZi's DoH IP list (about 1 500 addresses), refreshed daily |
+
+The choice is written as `DOH_MODE=` in `/etc/gw/doh.conf` inside vpn-a. `DOH_URL`, `DOH_MIN`
+(500) and `DOH_MAX` (20000) in the same file control the download. `gw-sets update-doh`
+validates every IPv4 entry, refuses private and special-use ranges, and keeps the previous set
+when the download fails or carries too few or too many valid entries. Entries listed in
+`/etc/gw/doh-allow.txt` are removed from the download only; the file cannot punch a hole in a
+static block such as `45.90.28.0/24`.
+
+`gw-doh-update.timer` refreshes the hagezi download at boot and daily; the static list is always
+present. `gw-ts-update.timer` runs hourly on both containers and refreshes the Tailscale control,
+login and log addresses plus the DERP relays reported by `tailscale debug derp-map`. Both helpers
+write one journal line per set with the static and dynamic entry counts and the result.
+
 ## What the script does
 
 1. Refuses to run unless it is root on a Proxmox host, both container ids are free among LXC
@@ -159,7 +184,8 @@ against a live provider.
    `/usr/local/sbin/*` executable, then restarts `systemd-journald` so the copied journald
    drop-in takes effect. With a WireGuard provider it then pushes the variant ruleset and the
    `wg-quick@wg0` drop-in from `gateway/variants/wireguard/`, rewrites the endpoint address and
-   port, and writes `/etc/wireguard/wg0.conf` with mode 600.
+   port, and writes `/etc/wireguard/wg0.conf` with mode 600. It writes the selected `DOH_MODE`
+   into vpn-a's `/etc/gw/doh.conf` and creates `/var/lib/gw` for the address-set caches.
 9. Creates `/opt/AdGuardHome/AdGuardHome.yaml` from the example only if it does not exist. The
    `REPLACE_WITH_BCRYPT_HASH` placeholder becomes a bcrypt hash of a random password, and the
    password is written to `/root/adguard-admin.txt` (mode 600) inside vpn-b. It is never
@@ -172,8 +198,11 @@ against a live provider.
     `AdGuardHome` and `wg-quick@wg0` with a WireGuard provider, and the fstrim timer on the
     host. `gw-exitwatch` is not enabled with a WireGuard provider because it only moves between
     add-on exit nodes. `gw-shaping` needs `tailscale0`, so a failed start is a warning to retry
-    after the Tailscale login.
+    after the Tailscale login. It also enables and starts `gw-ts-update.timer` on both
+    containers and `gw-doh-update.timer` on vpn-a.
 11. Restores the reference nameservers and prints the manual steps for the selected provider.
+12. Runs `install/gw-check.sh --pre-login` and prints its summary. A failure there is a warning
+    (the full check needs the logins), not a rollback.
 
 During package installation the containers use the LAN gateway and `1.1.1.1` as temporary
 resolvers, because AdGuard Home and the tunnel are not usable yet. The reference nameservers
@@ -219,6 +248,12 @@ they use the Tailscale admin console and a Mullvad account.
    bash tests/test18-leak-sweep.sh
    ```
 
+5. After the logins, run the read-only gateway check from the checkout on the host:
+
+   ```bash
+   bash install/gw-check.sh
+   ```
+
 With a WireGuard provider, step 1 becomes the tunnel check and the login without an exit node.
 The rest of the list is unchanged:
 
@@ -228,6 +263,24 @@ pct exec 311 -- /usr/local/sbin/gw-first-login
 ```
 
 `gw-exitwatch` is not enabled in that setup; `wg-quick@wg0` brings the tunnel up at boot.
+
+### Checking the gateway
+
+`install/gw-check.sh` is read-only and can be run at any time from the checkout on the Proxmox
+host as root:
+
+```bash
+bash install/gw-check.sh               # full check, after the logins
+bash install/gw-check.sh --pre-login   # the part that does not need Tailscale
+```
+
+It checks that both containers run, that `nftables` is active with a drop policy on input,
+forward and output, that the expected units are enabled (including the WireGuard variant
+instead of `gw-exitwatch`), and the `doh_v4` and `ts_v4` sizes. Without `--pre-login` it also
+checks the Tailscale `BackendState`, that vpn-b's public address differs from the host's, the
+Mullvad exit address, and that AdGuard Home blocks `doubleclick.net` while resolving
+`example.com`. It prints `[pass]`, `[warn]` and `[fail]` lines plus a summary, and exits
+non-zero when a check fails. The installer runs the `--pre-login` variant at the end.
 
 ### First login and the kill switch
 

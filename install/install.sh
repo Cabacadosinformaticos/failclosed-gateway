@@ -22,6 +22,7 @@ INSTALLED_HOST_FILES=()
 BRIDGE_BACKUP=""
 BRIDGE_ADDED=false
 VPN_PROVIDER=""
+DOH_LIST=""
 WG_CONFIG=""
 CHECK_WG_CONFIG=""
 CHECK_ONLY=false
@@ -167,6 +168,9 @@ Usage: bash install/install.sh [options]
                        host's own LAN address is always allowed
   --provider KEY       vpn-b exit: tailscale-mullvad (default), mullvad, proton or
                        wireguard; asked on a terminal when not given
+  --doh-list MODE      DoH block list on vpn-a: static (default, curated list) or
+                       hagezi (curated list plus HaGeZi's list, refreshed daily);
+                       asked on a terminal when not given
   --wg-config PATH     WireGuard configuration file on this host (required for the
                        wireguard providers together with --yes)
   --check-wg-config PATH  validate PATH, print the normalised configuration with the
@@ -200,6 +204,7 @@ while [ $# -gt 0 ]; do
         --storage) need_value "$1" $#; STORAGE=$2; shift 2 ;;
         --admin-host) need_value "$1" $#; ADMIN_HOSTS_EXTRA+=("$2"); shift 2 ;;
         --provider) need_value "$1" $#; VPN_PROVIDER=$2; shift 2 ;;
+        --doh-list) need_value "$1" $#; DOH_LIST=$2; shift 2 ;;
         --wg-config) need_value "$1" $#; WG_CONFIG=$2; shift 2 ;;
         --check-wg-config) need_value "$1" $#; CHECK_WG_CONFIG=$2; shift 2 ;;
         --allow-unverified) ALLOW_UNVERIFIED=true; shift ;;
@@ -484,6 +489,39 @@ select_provider() {
     esac
 }
 
+select_doh_list() {
+    local choice=""
+    if [ -n "$DOH_LIST" ]; then
+        case $DOH_LIST in
+            static|hagezi) return 0 ;;
+            *) die "--doh-list must be static or hagezi, not '$DOH_LIST'" ;;
+        esac
+    fi
+    if $ASSUME_YES || [ ! -t 0 ]; then
+        DOH_LIST=static
+    elif command -v whiptail >/dev/null 2>&1; then
+        choice=$(whiptail --title "DoH block list for vpn-a" --menu \
+            "static blocks a curated list of 56 resolver addresses. hagezi adds HaGeZi's DoH IP list, refreshed daily; it carries a small risk of blocking a site that shares an address." \
+            0 0 0 \
+            static "Curated list of 56 resolver addresses (default)" \
+            hagezi "Curated list plus HaGeZi's DoH IP list, about 1500 addresses, refreshed daily" \
+            3>&1 1>&2 2>&3) || die "aborted by the user"
+        DOH_LIST=$choice
+    else
+        msg "Choose the DoH block list for vpn-a:"
+        msg "  1) static: curated list of 56 resolver addresses (default)"
+        msg "  2) hagezi: curated list plus HaGeZi's DoH IP list, about 1500 addresses,"
+        msg "     refreshed daily; a small risk of blocking a site that shares an address"
+        printf 'DoH list [1]: '
+        read -r choice || die "no DoH list selected"
+        case $choice in
+            ''|1) DOH_LIST=static ;;
+            2) DOH_LIST=hagezi ;;
+            *) die "unknown menu choice: $choice" ;;
+        esac
+    fi
+}
+
 if [ -n "$CHECK_WG_CONFIG" ]; then
     CHECK_ONLY=true
     wg_config_validate "$CHECK_WG_CONFIG"
@@ -492,6 +530,7 @@ if [ -n "$CHECK_WG_CONFIG" ]; then
 fi
 
 select_provider
+select_doh_list
 # ---------------------------------------------------------------- preflight
 id_exists() { # id: already used by an LXC, a VM, or any guest in the cluster vmlist
     local id=$1
@@ -646,6 +685,7 @@ msg "  vpn-b  CT $CT_B  ${IP_B}/24 gw $GATEWAY, transit 10.99.0.2/30 on $TRANSIT
 msg "  Debian 13 standard amd64 template from $TPL_STORAGE (downloaded if missing), rootfs $STORAGE:8G"
 msg "  unprivileged, nesting=1, /dev/net/tun, nameservers 10.99.0.2 and 127.0.0.1"
 msg "  vpn-a services nftables, udp-gro-forwarding, gw-routing, gw-shaping"
+msg "  vpn-a DoH block list: $DOH_LIST"
 if provider_is_wireguard; then
     msg "  vpn-b exit $(provider_label), endpoint $WG_ENDPOINT:$WG_PORT"
     msg "  vpn-b services nftables, udp-gro-forwarding, AdGuardHome, wg-quick@wg0 (no gw-exitwatch)"
@@ -943,6 +983,17 @@ grep -qF 'define ADMIN_HOSTS = $ADMIN_SET' /etc/nftables.conf"
 done
 msg "Administration allowed from $ADMIN_HOSTS_NFT"
 
+# The DoH mode chosen above goes into the pushed vpn-a configuration. /var/lib/gw holds the
+# caches that gw-sets restores into the sets after every nftables load.
+CURRENT_STEP="DoH mode and state directories"
+ct_sh "$CT_A" "set -e
+sed -i 's|^DOH_MODE=.*|DOH_MODE=$DOH_LIST|' /etc/gw/doh.conf
+grep -qF 'DOH_MODE=$DOH_LIST' /etc/gw/doh.conf"
+for ct in "$CT_A" "$CT_B"; do
+    ct_sh "$ct" "install -d -m 0755 /var/lib/gw"
+done
+msg "DoH block list on vpn-a: $DOH_LIST"
+
 if provider_is_wireguard; then
     CURRENT_STEP="wireguard endpoint in the pushed firewall"
     ct_sh "$CT_B" "set -e
@@ -1062,32 +1113,36 @@ msg "Enabling services in CT $CT_B"
 if provider_is_wireguard; then
     ct_sh "$CT_B" "set -e
 systemctl daemon-reload
-systemctl enable tailscaled nftables udp-gro-forwarding AdGuardHome wg-quick@wg0
+systemctl enable tailscaled nftables udp-gro-forwarding AdGuardHome wg-quick@wg0 gw-ts-update.timer
 systemctl start udp-gro-forwarding || true
 systemctl restart tailscaled
 systemctl start AdGuardHome
 systemctl start nftables
+systemctl start gw-ts-update.timer
 systemctl start wg-quick@wg0 || printf '%s\n' 'wg-quick@wg0 did not start; check /etc/wireguard/wg0.conf and the provider endpoint' >&2"
     msg "gw-exitwatch is not enabled: it only moves between Tailscale Mullvad add-on exit nodes"
 else
     ct_sh "$CT_B" "set -e
 systemctl daemon-reload
-systemctl enable tailscaled nftables udp-gro-forwarding AdGuardHome gw-exitwatch
+systemctl enable tailscaled nftables udp-gro-forwarding AdGuardHome gw-exitwatch gw-ts-update.timer
 systemctl start udp-gro-forwarding || true
 systemctl restart tailscaled
 systemctl start AdGuardHome
-systemctl start nftables"
+systemctl start nftables
+systemctl start gw-ts-update.timer"
     warn "gw-exitwatch is enabled but not started: it needs a working Tailscale login first"
 fi
 
 msg "Enabling services in CT $CT_A"
 ct_sh "$CT_A" "set -e
 systemctl daemon-reload
-systemctl enable tailscaled udp-gro-forwarding gw-routing gw-shaping nftables
+systemctl enable tailscaled udp-gro-forwarding gw-routing gw-shaping nftables gw-ts-update.timer gw-doh-update.timer
 systemctl start udp-gro-forwarding || true
 systemctl start gw-routing
 systemctl restart tailscaled
 systemctl start nftables
+systemctl start gw-ts-update.timer
+systemctl start gw-doh-update.timer
 systemctl start gw-shaping || printf '%s\n' 'gw-shaping needs tailscale0, which appears after tailscale up; start it later with systemctl start gw-shaping' >&2"
 warn "gw-shaping needs tailscale0; if it did not start, run systemctl start gw-shaping after the login"
 
@@ -1117,6 +1172,8 @@ Manual steps, in order:
        pct exec $CT_B -- tailscale ip -4
   4. On each client, choose vpn-a as the exit node, then check for leaks from the checkout:
        bash tests/test18-leak-sweep.sh
+  5. After the logins, run the read-only gateway check from the checkout on the host:
+       bash install/gw-check.sh
   AdGuard Home admin: http://$IP_B:3000, user admin. It answers only from ADMIN_HOSTS
   in vpn-b's /etc/nftables.conf ($ADMIN_HOSTS_NFT; the host LAN address plus --admin-host).
   Add more with --admin-host and a re-run, or edit that set. Password (never printed here):
@@ -1141,9 +1198,21 @@ Manual steps, in order:
        pct exec $CT_B -- tailscale ip -4
   4. On each client, choose vpn-a as the exit node, then check for leaks from the checkout:
        bash tests/test18-leak-sweep.sh
+  5. After the logins, run the read-only gateway check from the checkout on the host:
+       bash install/gw-check.sh
   AdGuard Home admin: http://$IP_B:3000, user admin. It answers only from ADMIN_HOSTS
   in vpn-b's /etc/nftables.conf ($ADMIN_HOSTS_NFT; the host LAN address plus --admin-host).
   Add more with --admin-host and a re-run, or edit that set. Password (never printed here):
        pct exec $CT_B -- cat /root/adguard-admin.txt
 EOF
+fi
+
+# ---------------------------------------------------------------- pre-login check
+CURRENT_STEP="gateway check"
+msg "Running install/gw-check.sh --pre-login"
+if $DRY_RUN; then
+    printf '  [dry-run] bash install/gw-check.sh --pre-login --ct-a %s --ct-b %s\n' "$CT_A" "$CT_B"
+else
+    bash "$REPO_DIR/install/gw-check.sh" --pre-login --ct-a "$CT_A" --ct-b "$CT_B" ||
+        warn "install/gw-check.sh reported a problem; review the lines above"
 fi
