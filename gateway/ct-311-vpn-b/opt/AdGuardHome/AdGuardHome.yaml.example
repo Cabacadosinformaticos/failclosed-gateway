@@ -123,14 +123,13 @@ filters:
     url: https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/doh.txt
     name: HaGeZi DoH only
     id: 4
+  - enabled: true
+    url: /opt/AdGuardHome/userfilters/gw-extra.txt
+    name: Gateway extra list
+    id: 5
 whitelist_filters: []
 user_rules:
-  - '! Test hosts the lists miss (adblock.turtlecute.org)'
-  - '||smetrics.samsung.com^'
-  - '||nmetrics.samsung.com^'
-  - '! Trackers left open by the lists, low breakage'
-  - '||snap.licdn.com^'
-  - '||www.googletagservices.com^'
+  - '! Block rules live in userfilters/gw-extra.txt (filter 5); only exceptions here'
   - '! Keep Google search ad clicks, checkout anti-fraud and affiliate links working'
   - '@@||www.googleadservices.com^'
   - '@@||forter.com^'

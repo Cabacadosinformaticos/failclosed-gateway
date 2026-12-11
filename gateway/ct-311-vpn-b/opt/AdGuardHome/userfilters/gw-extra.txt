@@ -1,0 +1,41 @@
+! Title: Gateway extra list
+! Description: Ad and tracking hosts that the four upstream lists leave open, chosen by the
+!   project after checking breakage. Loaded by AdGuard Home as a local filter.
+! Each entry was resolving through the gateway before it was added (2026-12-11).
+! Exceptions (@@ rules) stay in user_rules in AdGuardHome.yaml.
+! $important: the AdGuard DNS filter allows cdn.taboola.com, api.taboola.com, app.adjust.com,
+!   app.appsflyer.com and tags.crwdcntrl.net with @@ rules after breakage reports; these entries override them.
+
+! Test hosts the lists miss (adblock.turtlecute.org)
+||smetrics.samsung.com^
+||nmetrics.samsung.com^
+
+! Trackers left open by the lists, low breakage
+||snap.licdn.com^
+||www.googletagservices.com^
+
+! Content recommendation and ad exchanges (superadblocktest.com, 2026-12-11)
+||taboola.com^$important
+||rubiconproject.com^
+||connatix.com^
+
+! Audience data and analytics
+||quantcast.com^
+||crwdcntrl.net^$important
+||i.posthog.com^
+||eu.posthog.com^
+||us.posthog.com^
+||udc.yahoo.com^
+||analytics.twitter.com^
+||analytics.pinterest.com^
+
+! Mobile install attribution. Ad clicks that go through these hosts stop working; app share
+! links and QR codes use other hosts (onelink.me, bnc.lt) and are left open on purpose.
+||app.appsflyer.com^$important
+||app.adjust.com^$important
+
+! Left open on purpose, see the report:
+!   consent banners, affiliate redirects, Google Tag Manager and Tealium, Facebook and
+!   Instagram graph hosts, YouTube playback hosts, FreeWheel (some streaming apps need it),
+!   Google DAI and JW Player (video playback), A/B testing CDNs (pages wait for them),
+!   onelink.me and bnc.lt (share links), rudderstack.com (company site, not the collector).

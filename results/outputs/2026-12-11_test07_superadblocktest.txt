@@ -1,0 +1,76 @@
+# 2026-12-11 18:55 UTC  Test 7 complement: superadblocktest.com through the gateway
+# Client: laptop, Chromium-based browser without any blocking extension, exit node vpn-a.
+# Exit check right after the run (https://am.i.mullvad.net/json): mullvad_exit_ip true,
+# pt-lis-wg-201, Lisbon.
+# The site probes 482 host names with GET no-cors requests (list reviewed 2026-08-03 by the
+# site). A probe counts as blocked when the request fails. The gateway blocks only by DNS, so
+# every "blocked" here is an AdGuard Home answer of 0.0.0.0.
+
+Protection score (weighted): 81
+Raw block rate: 85% (410 blocked of 482, 72 reachable)
+
+## Reachable host names, by the site's groups
+Taboola: cdn.taboola.com, api.taboola.com
+Magnite / Rubicon: rubiconproject.com
+Yahoo: udc.yahoo.com
+YouTube / video: s.youtube.com, redirector.googlevideo.com
+Google Tag Manager: googletagmanager.com, tagmanager.google.com, www.googletagmanager.com
+Quantcast: quantcast.com
+Product analytics: eu.posthog.com, us.i.posthog.com, rudderstack.com
+Behavioral analytics (anti-fraud): siftscience.com, cdn.siftscience.com
+Lotame: tags.crwdcntrl.net
+Mobile attribution: app.appsflyer.com, appsflyer.com, app.adjust.com, adjust.com, bnc.lt
+Facebook / Meta: connect.facebook.net, graph.facebook.com
+Instagram: graph.instagram.com, i.instagram.com
+X / Twitter: analytics.twitter.com
+Pinterest: analytics.pinterest.com, widgets.pinterest.com
+VK: vk.com/rtrg
+Apple: xp.apple.com
+LG: ngfts.lge.com
+Microsoft / Windows: settings-win.data.microsoft.com
+Consent management (13): cdn.cookielaw.org, geolocation.onetrust.com,
+  privacyportal.onetrust.com, consent.cookiebot.com, consentcdn.cookiebot.com, cookiebot.com,
+  consent.trustarc.com, sdk.privacy-center.org, cdn.privacy-mgmt.com, app.usercentrics.eu,
+  cmp.inmobi.com, cmp.osano.com, fundingchoicesmessages.google.com
+Affiliate networks (12): www.anrdoezrs.net, www.dpbolvw.net, www.tkqlhce.com, shareasale.com,
+  click.linksynergy.com, www.awin1.com, zenaps.com, prf.hn, go.skimresources.com,
+  redirector.skimresources.com, go.redirectingat.com, redirect.viglink.com
+A/B testing: cdn.optimizely.com, cdn.dynamicyield.com, clientstream.launchdarkly.com
+E-mail and messaging: click.mailchimp.com, widget.intercom.io, cdn.onesignal.com,
+  api.onesignal.com, static.klaviyo.com, customer.io
+Video ads: dai.google.com, ssl.p.jwpcdn.com, mssl.fwmrm.net, cd.connatix.com,
+  capi.connatix.com, vid.connatix.com
+
+## Cross-check on vpn-b (getent ahostsv4 through AdGuard Home on 127.0.0.1)
+54 of the reachable names asked: all 54 resolve to a real address, none to 0.0.0.0, so the
+browser result matches the DNS filter (none of the four lists blocks them).
+
+## Reading
+Most reachable groups break sites or apps when blocked: consent banners (sites refuse to load
+or loop), affiliate redirects (shopping links stop working), Facebook and Instagram graph
+hosts (the apps), YouTube's s.youtube.com and redirector.googlevideo.com (playback), Google Tag
+Manager (many site menus and forms), Windows settings-win (system settings), anti-fraud (Sift,
+kept on purpose, see the fingerprinting check). Taboola, Quantcast, PostHog, Lotame, mobile
+attribution and the video ad hosts are real gaps of the chosen lists.
+
+## After the gateway's own list (2026-12-11 19:20 UTC)
+AdGuard Home on vpn-b got a fifth filter, a local file `userfilters/gw-extra.txt` with the
+project's own entries (the four earlier user_rules blocks plus Taboola, Magnite, Connatix,
+Quantcast, Lotame, PostHog collectors, udc.yahoo.com, analytics.twitter.com,
+analytics.pinterest.com, app.appsflyer.com, app.adjust.com). The AdGuard DNS filter allows
+cdn.taboola.com, api.taboola.com, app.adjust.com, app.appsflyer.com and tags.crwdcntrl.net with
+@@ rules after breakage reports, so those entries use $important. The laptop's DNS cache was
+flushed before the run; exit checked again as pt-lis-wg-201.
+
+Protection score (weighted): 85
+Raw block rate: 88% (425 blocked of 482, 57 reachable)
+
+Still reachable, all left open on purpose: YouTube playback (2), Google Tag Manager (3),
+rudderstack.com, appsflyer.com and adjust.com (company sites, not collectors), Sift (2,
+anti-fraud), bnc.lt (share links), Facebook and Instagram graph and SDK hosts (4),
+widgets.pinterest.com, vk.com/rtrg (a path, not reachable by DNS filtering), xp.apple.com,
+ngfts.lge.com, settings-win.data.microsoft.com, consent management (13), affiliate redirects
+(12), A/B testing (3), e-mail and messaging (6), dai.google.com, ssl.p.jwpcdn.com and
+mssl.fwmrm.net (video playback).
+Note: AdGuard Home keeps a copy of a local list in data/filters/5.txt; after editing the list,
+delete that copy and restart AdGuard Home (or use "Check for updates") to load it.
