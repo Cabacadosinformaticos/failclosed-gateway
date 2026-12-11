@@ -1,0 +1,12 @@
+# Test fixture: 10 valid public addresses, below DOH_MIN=500. gw-sets must reject it and
+# keep the previous set.
+198.51.100.1
+198.51.100.2
+198.51.100.3
+198.51.100.4
+198.51.100.5
+198.51.100.6
+198.51.100.7
+198.51.100.8
+198.51.100.9
+198.51.100.10

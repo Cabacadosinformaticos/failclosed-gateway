@@ -1,0 +1,16 @@
+# Test fixture: private ranges, special-use ranges and malformed lines. None of these is a
+# valid public IPv4 entry, so gw-sets must reject the download and keep the previous set.
+0.0.0.0
+10.1.2.3
+100.64.5.5
+127.0.0.1
+169.254.1.1
+172.16.4.4
+192.168.1.10
+224.0.0.1
+not-an-address
+999.1.2.3
+1.2.3.4/8
+5.6.7
+1.2.3.4/33
+2001:db8::1

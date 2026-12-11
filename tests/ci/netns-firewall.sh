@@ -32,10 +32,13 @@ SCRIPT_DIR=$(dirname "$0")
 ROOT=$(cd "$SCRIPT_DIR/../.." || exit 1; pwd)
 A_CONF="$ROOT/gateway/ct-310-vpn-a/etc/nftables.conf"
 B_CONF="$ROOT/gateway/ct-311-vpn-b/etc/nftables.conf"
+GW_SETS="$ROOT/gateway/common/usr/local/sbin/gw-sets"
+DOH_FIXTURES="$ROOT/tests/fixtures/doh"
 
 NS_LIST=(client gwa gwb exit lan)
 VETH_TMP=(client-ts gwa-ts gwa-t gwb-t gwa-l lan-a gwb-l lan-b gwb-x exit-x)
 BG_PIDS=()
+TMP_DIR=""
 UDP_LOG=""
 FAILED=0
 
@@ -56,6 +59,9 @@ cleanup() {
     done
     if [ -n "$UDP_LOG" ]; then
         rm -f "$UDP_LOG"
+    fi
+    if [ -n "$TMP_DIR" ]; then
+        rm -rf "$TMP_DIR"
     fi
 }
 trap cleanup EXIT INT TERM
@@ -173,6 +179,11 @@ configure_addresses() {
     ip -n exit addr add 203.0.113.10/32 dev lo
     ip -n exit addr add 8.8.8.8/32 dev lo
     ip -n exit addr add 1.1.1.1/32 dev lo
+    # Addresses used by the DoH set cases: a static resolver and a downloaded entry.
+    ip -n exit addr add 185.228.168.9/32 dev lo
+    ip -n exit addr add 198.51.100.100/32 dev lo
+    # Removed by the allow-list fixture, so after that update the client must reach it.
+    ip -n exit addr add 198.51.100.150/32 dev lo
     ip -n exit -6 addr add 2001:db8::1/128 dev lo nodad
 
     # lan, the home router, also holding a server a leak would reach.
@@ -181,7 +192,14 @@ configure_addresses() {
     ip -n lan addr add 192.168.1.1/24 dev eth0
     ip -n lan addr add 192.168.1.1/24 dev eth1
     ip -n lan addr add 203.0.113.10/32 dev lo
+    # One address inside ts_v4 and one outside it, both with listeners, so the marked
+    # packet cases can tell an accept from a drop.
+    ip -n lan addr add 192.200.0.5/32 dev lo
     ip -n lan route add 203.0.113.0/24 dev lo
+    # 192.168.1.0/24 sits on both LAN ports, so pin each gateway to its own port or the
+    # replies to the marked probes would leave by the other side.
+    ip -n lan route add 192.168.1.24/32 dev eth0
+    ip -n lan route add 192.168.1.25/32 dev eth1
 }
 
 load_firewalls() {
@@ -391,12 +409,118 @@ for entry in json.load(sys.stdin)["nftables"]:
 '
 }
 
+marked_tcp_connect() {
+    # Args: namespace host port. SO_MARK is what tailscaled sets on its own transport.
+    timeout 4 ip netns exec "$1" python3 -c '
+import socket, sys
+sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+sock.setsockopt(socket.SOL_SOCKET, socket.SO_MARK, 0x80000)
+sock.settimeout(2.0)
+sock.connect((sys.argv[1], int(sys.argv[2])))
+sock.close()
+' "$2" "$3"
+}
+
+marked_udp_reply() {
+    # Args: namespace host port. Succeeds when the marked datagram is answered.
+    timeout 4 ip netns exec "$1" python3 -c '
+import socket, sys
+sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sock.setsockopt(socket.SOL_SOCKET, socket.SO_MARK, 0x80000)
+sock.settimeout(2.0)
+sock.sendto(b"marked-probe", (sys.argv[1], int(sys.argv[2])))
+sock.recvfrom(64)
+' "$2" "$3"
+}
+
+marked_udp_no_reply() {
+    # Args: namespace host port. Succeeds when a marked datagram gets no answer.
+    timeout 4 ip netns exec "$1" python3 -c '
+import socket, sys
+sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+sock.setsockopt(socket.SOL_SOCKET, socket.SO_MARK, 0x80000)
+sock.settimeout(1.5)
+try:
+    sock.sendto(b"marked-probe", (sys.argv[1], int(sys.argv[2])))
+except PermissionError:
+    # EPERM: the output hook dropped the datagram before it left.
+    sys.exit(0)
+try:
+    sock.recvfrom(64)
+except socket.timeout:
+    sys.exit(0)
+sys.exit(1)
+' "$2" "$3"
+}
+
+doh_update() { # doh conf, allow file
+    ip netns exec gwa env \
+        GW_NFT_CONF="$A_CONF" \
+        GW_STATE_DIR="$TMP_DIR/state" \
+        GW_DOH_CONF="$1" \
+        GW_DOH_ALLOW="$2" \
+        bash "$GW_SETS" update-doh
+}
+
+update_ts() { # tailscale fixture command
+    # The namespace has no DNS: fail the control-name lookups quickly instead of waiting
+    # for the default resolver timeout.
+    ip netns exec gwa env \
+        RES_OPTIONS="timeout:1 attempts:1" \
+        GW_NFT_CONF="$A_CONF" \
+        GW_STATE_DIR="$TMP_DIR/state" \
+        GW_TAILSCALE="$1" \
+        bash "$GW_SETS" update-ts
+}
+
+write_doh_conf() { # path, url
+    cat > "$1" <<EOF
+DOH_MODE=hagezi
+DOH_URL=file://$2
+DOH_MIN=500
+DOH_MAX=20000
+EOF
+}
+
+write_derp_map() { # path, node count
+    local path=$1 count=$2 i
+    {
+        printf '#!/bin/bash\n'
+        printf "cat <<'JSON'\n"
+        printf '{"Regions":{"1":{"RegionID":1,"Nodes":[\n'
+        for ((i = 1; i <= count; i++)); do
+            if [ "$i" -gt 1 ]; then printf ',\n'; fi
+            if [ "$i" -eq "$count" ]; then
+                # The last node has no IPv4 field: gw-sets must resolve its HostName. A
+                # numeric host name keeps the test independent of DNS.
+                printf '{"Name":"%s","HostName":"198.51.100.%s"}' "$i" "$((200 + i))"
+            else
+                # The real derp-map carries an address:port in IPv4, which gw-sets strips.
+                printf '{"Name":"%s","IPv4":"198.51.100.%s:443"}' "$i" "$((200 + i))"
+            fi
+        done
+        printf '\n]}}}\n'
+        printf 'JSON\n'
+    } > "$path"
+    chmod +x "$path"
+}
+
 uid=$(id -u)
 if [ "$uid" -ne 0 ]; then
     echo "run this script as root (sudo)" >&2
     exit 1
 fi
 require_tools
+
+TMP_DIR=$(mktemp -d)
+mkdir -p "$TMP_DIR/state"
+write_doh_conf "$TMP_DIR/doh-hagezi.conf" "$DOH_FIXTURES/valid.txt"
+write_doh_conf "$TMP_DIR/doh-too-few.conf" "$DOH_FIXTURES/too-few.txt"
+write_doh_conf "$TMP_DIR/doh-garbage.conf" "$DOH_FIXTURES/garbage.txt"
+printf '198.51.100.150\n' > "$TMP_DIR/allow.txt"
+: > "$TMP_DIR/allow-empty.txt"
+write_derp_map "$TMP_DIR/derp12.sh" 12
+write_derp_map "$TMP_DIR/derp5.sh" 5
 
 started=$(date -Iseconds)
 echo "# netns firewall test: $started"
@@ -414,6 +538,16 @@ start_tcp_listener exit 203.0.113.10 853
 start_tcp_listener exit 1.1.1.1 443
 start_tcp_listener6 exit 2001:db8::1 443
 start_udp_echo exit 203.0.113.10 443
+# The DoH set cases: one static resolver, one downloaded entry, and a normal 443 target.
+start_tcp_listener exit 185.228.168.9 443
+start_tcp_listener exit 198.51.100.100 443
+start_tcp_listener exit 198.51.100.150 443
+start_tcp_listener exit 203.0.113.10 443
+# Marked Tailscale cases: inside and outside ts_v4, on the LAN interface.
+start_tcp_listener lan 192.200.0.5 443
+start_udp_echo lan 192.200.0.5 3478
+start_tcp_listener lan 192.168.1.1 443
+start_udp_echo lan 192.168.1.1 3478
 start_dns_responder
 start_udp_listener
 sleep 1
@@ -505,6 +639,144 @@ if [ "$lines_after" -eq "$lines_before" ] && [ "$lan_before" = "0" ] && [ "$lan_
 else
     fail "g2-route-change-does-not-reach-lan"
 fi
+# Put the tunnel route back for the cases below; the negative control changes it again.
+ip -n gwb route replace default via 10.200.0.2 dev tailscale0
+
+echo
+echo "== h: the DoH set blocks static resolvers and leaves other 443 destinations alone"
+if tcp_connect client 185.228.168.9 443 3; then
+    fail "h1-doh-static-185.228.168.9-blocked"
+else
+    pass "h1-doh-static-185.228.168.9-blocked"
+fi
+if tcp_connect client 203.0.113.10 443 4; then
+    pass "h2-non-doh-443-allowed"
+else
+    fail "h2-non-doh-443-allowed"
+fi
+
+echo
+echo "== i: gw-sets update-doh modes, validation and the allow list"
+if doh_update "$TMP_DIR/doh-hagezi.conf" "$TMP_DIR/allow-empty.txt"; then
+    pass "i1-hagezi-valid-applied"
+else
+    fail "i1-hagezi-valid-applied"
+fi
+if tcp_connect client 198.51.100.100 443 3; then
+    fail "i1-downloaded-doh-blocked"
+else
+    pass "i1-downloaded-doh-blocked"
+fi
+if tcp_connect client 198.51.100.150 443 3; then
+    fail "i1-second-downloaded-doh-blocked"
+else
+    pass "i1-second-downloaded-doh-blocked"
+fi
+
+if doh_update "$TMP_DIR/doh-too-few.conf" "$TMP_DIR/allow-empty.txt"; then
+    fail "i2-too-few-rejected"
+else
+    pass "i2-too-few-rejected"
+fi
+if tcp_connect client 198.51.100.100 443 3; then
+    fail "i2-too-few-keeps-previous-set"
+else
+    pass "i2-too-few-keeps-previous-set"
+fi
+
+if doh_update "$TMP_DIR/doh-garbage.conf" "$TMP_DIR/allow-empty.txt"; then
+    fail "i3-garbage-rejected"
+else
+    pass "i3-garbage-rejected"
+fi
+if tcp_connect client 198.51.100.100 443 3; then
+    fail "i3-garbage-keeps-previous-set"
+else
+    pass "i3-garbage-keeps-previous-set"
+fi
+
+if doh_update "$TMP_DIR/doh-hagezi.conf" "$TMP_DIR/allow.txt"; then
+    pass "i4-allow-list-applied"
+else
+    fail "i4-allow-list-applied"
+fi
+if tcp_connect client 198.51.100.150 443 6; then
+    pass "i4-allow-entry-removed"
+else
+    fail "i4-allow-entry-removed"
+fi
+if tcp_connect client 198.51.100.100 443 3; then
+    fail "i4-other-entries-kept"
+else
+    pass "i4-other-entries-kept"
+fi
+
+if doh_update "$ROOT/gateway/ct-310-vpn-a/etc/gw/doh.conf" "$TMP_DIR/allow-empty.txt"; then
+    pass "i5-static-mode-applied"
+else
+    fail "i5-static-mode-applied"
+fi
+if tcp_connect client 198.51.100.100 443 6; then
+    pass "i5-static-mode-drops-downloaded-entries"
+else
+    fail "i5-static-mode-drops-downloaded-entries"
+fi
+if tcp_connect client 185.228.168.9 443 3; then
+    fail "i5-static-mode-keeps-static-entries"
+else
+    pass "i5-static-mode-keeps-static-entries"
+fi
+
+echo
+echo "== j: marked Tailscale traffic is limited to ts_v4"
+if marked_tcp_connect gwa 192.200.0.5 443; then
+    pass "j1-marked-tcp-443-inside-ts_v4"
+else
+    fail "j1-marked-tcp-443-inside-ts_v4"
+fi
+if marked_udp_reply gwa 192.200.0.5 3478; then
+    pass "j2-marked-udp-3478-inside-ts_v4"
+else
+    fail "j2-marked-udp-3478-inside-ts_v4"
+fi
+if marked_tcp_connect gwa 192.168.1.1 443; then
+    fail "j3-marked-tcp-443-outside-ts_v4-dropped"
+else
+    pass "j3-marked-tcp-443-outside-ts_v4-dropped"
+fi
+if marked_udp_no_reply gwa 192.168.1.1 3478; then
+    pass "j4-marked-udp-3478-outside-ts_v4-dropped"
+else
+    fail "j4-marked-udp-3478-outside-ts_v4-dropped"
+fi
+
+echo
+echo "== k: gw-sets update-ts loads DERP relays and rejects a short map"
+if update_ts "$TMP_DIR/derp12.sh"; then
+    pass "k1-update-ts-applied"
+else
+    fail "k1-update-ts-applied"
+fi
+if ip netns exec gwa nft list set inet gw ts_v4 | grep -q '198\.51\.100\.201'; then
+    pass "k2-derp-addresses-added"
+else
+    fail "k2-derp-addresses-added"
+fi
+if grep -q '198\.51\.100\.201' "$TMP_DIR/state/ts-v4.txt"; then
+    pass "k3-derp-cache-written"
+else
+    fail "k3-derp-cache-written"
+fi
+if update_ts "$TMP_DIR/derp5.sh"; then
+    fail "k4-short-map-rejected"
+else
+    pass "k4-short-map-rejected"
+fi
+if ip netns exec gwa nft list set inet gw ts_v4 | grep -q '198\.51\.100\.201'; then
+    pass "k5-short-map-keeps-previous-set"
+else
+    fail "k5-short-map-keeps-previous-set"
+fi
 
 echo
 echo "== negative control: gateway filter tables removed, the blocking cases must get through"
@@ -519,6 +791,18 @@ if ! tcp_connect client 203.0.113.10 853 4; then nc_bad="$nc_bad dot-853"; fi
 if ! tcp_connect client 1.1.1.1 443 4; then nc_bad="$nc_bad doh-1.1.1.1"; fi
 if ! udp_quic_getthrough; then nc_bad="$nc_bad quic-udp-443"; fi
 if ! ipv6_getthrough; then nc_bad="$nc_bad ipv6-2001:db8::1"; fi
+if ! tcp_connect client 185.228.168.9 443 4; then
+    nc_bad="$nc_bad doh-static-185.228.168.9"
+fi
+if ! tcp_connect client 198.51.100.100 443 4; then
+    nc_bad="$nc_bad doh-hagezi-198.51.100.100"
+fi
+if ! marked_tcp_connect gwa 192.168.1.1 443; then
+    nc_bad="$nc_bad marked-tcp-outside-ts_v4"
+fi
+if ! marked_udp_reply gwa 192.168.1.1 3478; then
+    nc_bad="$nc_bad marked-udp-outside-ts_v4"
+fi
 if [ -z "$nc_bad" ]; then
     pass "neg-firewall-removed-blocking-cases-get-through"
 else
