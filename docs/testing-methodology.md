@@ -16,7 +16,9 @@ the phone on mobile data in test 12 (12 December). Measurements against public s
 bash.ws) add variance. The research notes are dated 11 to 14 November and the test plan was drafted
 on 14 November (`docs/notes/plano-testes-rascunho.md`). The prototype was built on 14 November and tests 1 to 17 ran on
 15 November, tests 18 to 20 on 30 November, and on 2 December we hardened the configuration, reran
-tests 3, 5, 10, 14, 15, 17 and 18. Test 21 ran on 10 December.
+tests 3, 5, 10, 14, 15, 17 and 18. Test 21 ran on 10 December. On 11 December, after adding the DoH and Tailscale
+address sets and the project's own AdGuard Home list, we reran tests 5, 14 and 18, and ran
+superadblocktest.com before and after the list.
 
 **Captures outside the containers.** A capture inside a container shows what its network stack
 reports. We run `tcpdump` on the Proxmox host, on the bridge `vmbr0`, so we see what leaves the
@@ -27,7 +29,7 @@ MAC addresses (so IPv6, ARP and LAN traffic count too), and classify each one. O
 tunnel traffic, Tailscale coordination (control, log and DERP servers, recognised by address, by an
 ARIN block registered to Tailscale Inc. or by TLS server name), LAN housekeeping and replies to
 administration are allowed. Everything else is a leak and fails the test. An empty capture fails
-too. Tests 5, 17, 18 and 21 use this criterion (2 and 10 December runs). Tests 4 and 16 (15 November) counted
+too. Tests 5, 17, 18 and 21 use this criterion (2, 10 and 11 December runs). Tests 4 and 16 (15 November) counted
 packets to the test destinations.
 
 **The tests can fail.** Test 18 has a positive control: before the sweep, three UDP frames are
@@ -38,7 +40,11 @@ requires the blocked cases to get through. Test 21 has a positive control too: o
 on purpose to the house resolver with `nslookup`, and the capture of the client's DNS on `vmbr0`
 must show it. `Resolve-DnsName -Server` is not a valid way to send it: on Windows it follows
 Tailscale's NRPT rule (the name resolution policy table) and never reaches the server it is given.
-Run 1 of test 21 used it, so its control was never captured and the run does not count.
+Run 1 of test 21 used it, so its control was never captured and the run does not count. Test 14 has
+one too: on 11 December a marked TCP 443 connection to a Tailscale control address (192.200.0.101)
+and to a DERP relay had to connect from both containers, while the same to 1.1.1.1 had to fail. The
+control is in the saved output, not in `test14-bypass-mark.py`. The CI test covers the same
+boundary with a listener inside and outside `ts_v4`.
 
 **Failure injection.** We break the chain on purpose and watch the bridge:
 
@@ -88,7 +94,7 @@ Redirect each script's output to a file to keep it.
 | 15 | client, Git Bash | `bash tests/test15-mtu-throughput.sh` (captures SYN segments on `vpn-a`, then three timed 20 s downloads with cgroup samples of both containers) |
 | 11, latency | client, Git Bash | `bash tests/test11-latency-under-load.sh <label>`, once per queue setup |
 | 11, two clients | laptop, Python | `python tests/test11-two-clients.py <laptop-address> <phone-address>` |
-| 14 | inside `vpn-b`, root | `python3 tests/test14-bypass-mark.py` |
+| 14 | inside `vpn-b` and `vpn-a`, root | `python3 tests/test14-bypass-mark.py` |
 | 16 | client, Git Bash | `bash tests/test16-established-flow.sh` |
 | 17 | client, Git Bash | `bash tests/test17-exit-failover.sh` |
 | 18 | client, Git Bash | `bash tests/test18-leak-sweep.sh` (it copies `test18-classify.py` to the host, runs the positive control, then `test18-probes.py`) |
@@ -96,6 +102,7 @@ Redirect each script's output to a file to keep it.
 | 19 | client, Git Bash | `test19-quic-services.sh start <client-address>`, then `open`, use the services, `close`, `report` |
 | 20 | client, Git Bash | `bash tests/test20-comparison.sh` (calls `test20-measure.py` and `test20-reference.py`, restores `vpn-a` as exit node) |
 | 21 | client, Git Bash, `vpn-a` as exit node | `PVE_HOST=root@<host-address> bash tests/test21-service-failures.sh` (calls `test21-client.ps1`, stops and restarts AdGuard Home and `vpn-a`; the client has no Internet for about 27 s) |
+| gateway check | Proxmox host, root | `bash install/gw-check.sh` (read-only: containers, drop policies, units, set sizes, Tailscale login, exit address, Mullvad exit, AdGuard Home blocks and resolves; `--pre-login` skips what needs the logins) |
 
 Tests 1, 2, 3, 6, 7, 8 and 9 have no script. We run them by hand with browser leak pages
 (am.i.mullvad.net, ipleak.net, browserleaks.com, test-ipv6.com, adblock.turtlecute.org), `dig`
@@ -113,18 +120,18 @@ Test 17 runs `gw-exitwatch` with a 60 s retry through a temporary drop-in and re
 | 2 Egress capture | Every captured frame is WireGuard to Mullvad or Tailscale transport | 33 564 of 33 593 packets WireGuard, the rest transport |
 | 3 DNS and WebRTC leaks | Only Quad9 resolvers answer, WebRTC shows only the exit | Pass on the laptop (Quad9 confirmed with `on.quad9.net`) and on the phone (12 December) |
 | 4 Tunnel failures | 0 packets to the test destinations in each of 4 cases, recovery without manual action | Pass, recovery 5 to 10 s |
-| 5 Boot | No leaked frame while both containers reboot, services active after | Run 3 found the shutdown window (one SYN out by `eth0`), fixed. Runs 4 and 5: 0 of 29 862 and 46 890 frames, 4 of 104 and 2 of 107 requests failed |
+| 5 Boot | No leaked frame while both containers reboot, services active after | Run 3 found the shutdown window (one SYN out by `eth0`), fixed. Runs 4 and 5: 0 of 29 862 and 46 890 frames, 4 of 104 and 2 of 107 requests failed. Rerun with the address sets (11 December): 0 of 656 052 frames, 3 of 106 requests failed, `ts_v4` restored from the cache |
 | 6 IPv6 | No IPv6 address visible, client IPv6 fails fast (initial criterion under 1 s) | Pass, fails in about 2 s (2 034 to 2 066 ms) |
-| 7 DNS filtering | All 126 host checks of the turtlecute test blocked, against a baseline with the filter off | 126 of 126, baseline 7 |
+| 7 DNS filtering | All 126 host checks of the turtlecute test blocked, against a baseline with the filter off | 126 of 126, baseline 7. superadblocktest.com (482 host probes, a measurement without a threshold): 410 blocked and score 81 before the own list, 425 blocked and score 85 after it |
 | 8 Essential services | No essential hostname blocked, except DoH endpoints the DoH list blocks on purpose | 145 of 146 resolve; `dns.quad9.net` blocked on purpose (DoH endpoint) |
 | 9 Filter bypass | DoH by name, DoH to listed IPs, DoT and forced plain DNS fail or are redirected | Pass, DoH by IP to an unlisted resolver works |
 | 10 Retention | 0 canary matches in files, journal and raw volume, also after reboot | 0 (repeated on 2 December), `Storage=volatile`, 0 files in `/var/log/journal` |
 | 11 Latency and sharing | Latency under load close to idle, no client starved | 47 ms under load (idle 38 ms), 1 074 + 402 Mbit/s with two clients |
-| 14 Bypass mark | A marked socket reaches only the transport ports | TCP 22, 8080 and UDP 53 blocked; TCP 443 and 80 connect; UDP 3478 no reply; UDP from 41641 not testable (`tailscaled` holds the port) |
+| 14 Bypass mark | A marked socket reaches only the transport ports, and TCP 80 and 443 and UDP 3478 only inside `ts_v4` | 2 December, before `ts_v4`: TCP 443 and 80 connected. 11 December: TCP 22, 80, 443, 8080 and UDP 53 and 3478 get no connection, the positive control connects, UDP from 41641 not testable (`tailscaled` holds the port) |
 | 15 MTU and load | MSS 1240 on the tunnel, downloads at gateway speed | MSS 1 240 in 20 of 20 segments. Three 20 s downloads: 866, 1 075 and 1 355 Mbit/s, median 1 075. About one core per container |
 | 16 Established flows | 0 packets to the test destinations across route changes | 0 |
 | 17 Exit failover | Traffic resumes on another node, 0 leaked frames, return to Lisbon | Madrid after 55 s, 0 of 45 897 frames, Lisbon again at 01:36:26 |
-| 18 Leak sweep | 15 of 15 probes as expected with the tunnel up and down, 0 leaked frames, positive control caught | 0 of 20 248 (0 of 9 446 in the first run), control 3 of 3 |
+| 18 Leak sweep | 15 of 15 probes as expected with the tunnel up and down, 0 leaked frames, positive control caught | 0 of 20 248 (0 of 9 446 in the first run), control 3 of 3. Rerun with the address sets (11 December): 15 of 15 probes, 0 of 10 225 frames, no control in that run |
 | 19 QUIC per service | Measurement, no threshold | Google 0, TikTok's CDN 335 too big |
 | 20 Comparison | Measurement, no threshold | 1 371 against 718 Mbit/s |
 | 21 Service failures | Exit address never the home address, no test name in clear to the house resolver (positive control seen), 0 leaked frames, with AdGuard Home stopped and `vpn-a` crashed | Run 2: DNS failed about 40 s, no Internet about 27 s, 0 rounds with the home address, control seen once, 0 test names besides it, 0 of 196 581 frames |

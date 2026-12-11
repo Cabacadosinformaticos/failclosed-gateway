@@ -191,3 +191,61 @@ sets an empty `ExecStop`, so the rules stay loaded until the container is gone. 
 
 **Consequences.** Runs 4 and 5 captured every frame of both containers: 0 leaked of 29 862 and 46 890
 frames. A manual `systemctl stop nftables` no longer flushes the rules.
+
+## 16. Tailscale's mark opens only the Tailscale addresses
+
+**Context.** Tailscale marks its own transport packets with 0x80000, and the output rules on `eth0`
+let marked packets out on TCP 80 and 443, UDP 3478 and UDP from port 41641. Test 14 on 2 December
+showed the cost: marked TCP 443 and 80 to 1.1.1.1 connected, so a process that can set the mark
+could reach any Internet address on those ports from the home address.
+
+**Decision.** TCP 80 and 443 and UDP 3478 with the mark need a destination in the nftables set
+`ts_v4` in both containers: Tailscale's control block 192.200.0.0/24, its log block
+199.165.136.0/24 and the DERP relays from `tailscale debug derp-map` (93 relays on 11 December).
+`gw-ts-update.timer` refreshes the relays every hour, `gw-sets` caches them in `/var/lib/gw` and a
+drop-in of `nftables.service` restores them on every load. UDP from port 41641 stays open.
+
+**Consequences.** On 11 December every marked case got no connection, while marked TCP 443 to
+192.200.0.101 and to a DERP relay still connected (test 14). A stale set loses a relay or the
+control connection and never lets traffic through. Peer endpoints are dynamic, so the source-port
+rule cannot be narrowed: a process that binds UDP 41641 (`tailscaled` holds it) and sets the mark
+still leaves the tunnel. Reruns after deployment: test 18 0 leaked of 10 225 frames, test 5 0 leaked
+of 656 052 frames, with the sets restored from the cache at boot.
+
+## 17. DoH by IP: a curated list, HaGeZi's list as an option
+
+**Context.** The set of DoH resolver addresses held 18 entries typed by hand, and test 9 got HTTP 200
+from AliDNS (223.5.5.5), which was not in it. HaGeZi publishes a DoH IP list (1 480 IPv4 addresses
+on 11 December), but a list that a third party edits can also block a site that shares an address.
+
+**Decision.** The default mode, `static`, is a curated list of 56 resolver addresses in the
+ruleset file, each also in HaGeZi's list or in a /24 owned by the provider. The optional `hagezi`
+mode adds the download, refreshed daily by `gw-doh-update.timer`. `gw-sets` applies it only with
+500 to 20 000 valid IPv4 entries and none in a private range, in one nft transaction, keeps the
+previous list when the download fails, and removes the addresses in `doh-allow.txt`. The installer
+asks which mode (`--doh-list static|hagezi`). The gateway runs `static`.
+
+**Consequences.** A resolver at an address that no list knows still passes in both modes, and the
+`hagezi` mode carries the false-positive risk. The 11 December check from the laptop rejected
+CleanBrowsing (185.228.168.9, new in the list) and 1.1.1.1. The `hagezi` mode is covered by CI with
+fixtures, not by a measurement on the reference gateway.
+
+## 18. The project's own AdGuard Home list
+
+**Context.** The four block rules lived in `user_rules`. superadblocktest.com (482 host probes)
+let 72 through on 11 December, among them Taboola, Quantcast, PostHog, Lotame, mobile attribution
+and video ad hosts that the four lists miss.
+
+**Decision.** A local file, `userfilters/gw-extra.txt`, loaded as the fifth filter, with 17 rules:
+the four earlier ones plus 13 for Taboola, Magnite, Connatix, Quantcast, Lotame, the PostHog
+collectors, `udc.yahoo.com`, `analytics.twitter.com`, `analytics.pinterest.com`,
+`app.appsflyer.com` and `app.adjust.com`. The AdGuard DNS filter allows five of these hosts with
+`@@` rules after breakage reports, so four rules carry `$important`. `user_rules` keeps only the
+five exceptions. The 57 hosts still reachable (consent banners, affiliate redirects, Google Tag
+Manager, Facebook and Instagram graph hosts, YouTube playback hosts and others) stay open because
+blocking them breaks sites or apps.
+
+**Consequences.** superadblocktest.com: 410 of 482 blocked (score 81) before the list, 425 (score
+85) after it. The list was written from that test's result, so the rise shows that it closes what
+the test found and is not an independent measure. AdGuard Home keeps a copy of a local list in
+`data/filters/5.txt`: after editing the file, delete the copy and restart AdGuard Home to load it.

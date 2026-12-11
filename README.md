@@ -29,8 +29,8 @@ selects `vpn-a` as exit node and gets:
 
 | Container | Role |
 |---|---|
-| `vpn-a` | Advertises the exit node to the tailnet. Policy routing sends all client traffic to `vpn-b` over a private transit link; nothing from a client may leave by the LAN. Redirects every plain DNS query to AdGuard Home, rejects DoT, known DoH resolvers, QUIC and IPv6. CAKE shares the link per client without a rate cap. |
-| `vpn-b` | Uses a Mullvad exit node of the Tailscale add-on. Runs AdGuard Home (HaGeZi Pro, AdGuard DNS filter, HaGeZi TIF, DoH list) with Quad9 over DoH as upstream. Its firewall only lets `vpn-a`'s traffic out through the tunnel. `gw-exitwatch` moves to another Mullvad node when Lisbon fails and back when it returns. |
+| `vpn-a` | Advertises the exit node to the tailnet. Policy routing sends all client traffic to `vpn-b` over a private transit link; nothing from a client may leave by the LAN. Redirects every plain DNS query to AdGuard Home, rejects DoT, DoH to 56 known resolver addresses, QUIC and IPv6. CAKE shares the link per client without a rate cap. |
+| `vpn-b` | Uses a Mullvad exit node of the Tailscale add-on. Runs AdGuard Home (HaGeZi Pro, AdGuard DNS filter, HaGeZi TIF, DoH list and the project's own list) with Quad9 over DoH as upstream. Its firewall only lets `vpn-a`'s traffic out through the tunnel. `gw-exitwatch` moves to another Mullvad node when Lisbon fails and back when it returns. |
 
 ### Why two containers and not one
 
@@ -69,8 +69,11 @@ The installer creates the transit bridge and both containers, installs Tailscale
 and every file under [`gateway/`](gateway/), then prints the steps that need a person: logging in
 to Tailscale, enabling the Mullvad add-on for `vpn-b`, approving `vpn-a` as exit node and setting
 the tailnet DNS. Useful options: `--admin-host IP` (repeatable) also admits an address to the
-firewall administration and `--allow-unverified` permits an AdGuard Home download without a
-verifiable checksum. Details in [`install/README.md`](install/README.md).
+firewall administration, `--doh-list static|hagezi` picks the DoH block list of `vpn-a` (`static` by
+default) and `--allow-unverified` permits an AdGuard Home download without a verifiable checksum.
+The installer ends with `install/gw-check.sh --pre-login`; after the logins, run
+`bash install/gw-check.sh` on the host for the full read-only check (17 passed, 0 failed on the
+reference host). Details in [`install/README.md`](install/README.md).
 
 ## Documentation
 
@@ -90,19 +93,21 @@ Every claim above is measured. Scripts are in [`tests/`](tests/), raw outputs an
 
 | Test | Result |
 |---|---|
-| Leak sweep (18): every frame both containers sent while the probes ran, tunnel up and down | 0 leaked of 20 248 frames; 15 of 15 probes pass with the tunnel up and down. A positive control (3 frames let out on purpose) was caught 3 of 3 |
+| Leak sweep (18): every frame both containers sent while the probes ran, tunnel up and down | 0 leaked of 20 248 frames; 15 of 15 probes pass with the tunnel up and down. A positive control (3 frames let out on purpose) was caught 3 of 3. Rerun with the address sets (11 December): 15 of 15 probes, 0 leaked of 10 225 frames |
 | DNS leak (3, 18): resolvers that reach a test domain | only Quad9, through the tunnel (`on.quad9.net` check) |
 | WebRTC (3, 18): address seen over STUN | only the Mullvad exit |
 | Tunnel failures (4), established flows (16) | 0 packets to the test destinations |
-| Boot (5): both containers rebooted under a client, after the shutdown fix | 0 leaked of 29 862 and of 46 890 frames; 4 of 104 and 2 of 107 page requests failed during the reboot |
+| Boot (5): both containers rebooted under a client, after the shutdown fix | 0 leaked of 29 862 and of 46 890 frames; 4 of 104 and 2 of 107 page requests failed during the reboot. Rerun with the address sets (11 December): 0 leaked of 656 052 frames, 3 of 106 requests failed, sets restored from the cache at boot |
 | Service failures (21): AdGuard Home stopped 40 s, then `vpn-a` crashed | DNS failed about 40 s and the exit stayed Mullvad; no Internet about 27 s; home address never seen; 0 leaked of 196 581 frames. A browser on the client sent one clear query to the house resolver in an earlier run (see the threat model) |
 | Exit failover (17): Lisbon blocked | Madrid after 55 s, back to Lisbon when it returns; 0 leaked of 45 897 frames |
 | Filtering (7): turtlecute ad and tracker hosts | 126 of 126 blocked; 145 of 146 essential hosts resolve, the other is Quad9's DoH name, blocked on purpose |
+| Filtering (7): superadblocktest.com, 482 host probes | 410 blocked (score 81) before the project's own list, 425 blocked (score 85) after it. The 57 still reachable are left open on purpose |
+| Bypass mark (14): marked sockets inside both containers | Before the address sets, marked TCP 443 and 80 to 1.1.1.1 connected. Now nothing connects outside `ts_v4`; marked TCP 443 to a Tailscale control address and to a DERP relay still connects |
 | Retention (10): canary domains after reboot, on disk and raw volume | 0 traces |
 | Throughput (20): gateway vs the Mullvad node on the laptop vs no VPN | median 1 371 Mbit/s (542 to 1 402) vs 718 (561 to 739) vs 1 970 (1 933 to 1 973); 29, 28 and 4 ms |
 | Load (15): three 20 s downloads from the laptop | median 1 075 Mbit/s (866 to 1 355); each container used about one core at full speed (average 68 to 99 %, peak 114 %) |
 | Two clients at once (11) | 1 074 + 402 Mbit/s, phone at its Wi-Fi ceiling |
-| CI (every push) | Both real firewalls loaded in network namespaces: 9 kill-switch cases, each with a listener so it can fail, plus a negative control that removes the rules and requires the blocked cases to get through |
+| CI (every push) | Both real firewalls loaded in network namespaces: 9 kill-switch cases, each with a listener so it can fail, cases for the DoH and Tailscale address sets and `gw-sets`, and a negative control that removes the rules and requires the blocked cases to get through (34 PASS lines) |
 
 ## The QUIC finding
 
@@ -129,11 +134,11 @@ once, chosen per client or used as backups for each other, are a natural extensi
 
 ```
 gateway/
-  common/          files installed in both containers (journald, log filters, UDP GRO)
-  ct-310-vpn-a/    nftables, sysctl, policy routing (gw-routing), CAKE (gw-shaping)
-  ct-311-vpn-b/    nftables, sysctl, AdGuard Home example config, gw-exitwatch
+  common/          files installed in both containers (journald, log filters, UDP GRO, gw-sets and its timer)
+  ct-310-vpn-a/    nftables, sysctl, policy routing (gw-routing), CAKE (gw-shaping), DoH list settings
+  ct-311-vpn-b/    nftables, sysctl, AdGuard Home example config and own list, gw-exitwatch
   host/            weekly TRIM of both containers on the Proxmox host
-install/           one-command installer for Proxmox VE
+install/           one-command installer for Proxmox VE and the read-only gw-check
 tests/             test scripts, numbered as in the test plan
 tests/ci/          kill-switch test in network namespaces, run by GitHub Actions
 results/           raw outputs and screenshots, named by date and test
@@ -142,10 +147,14 @@ docs/              architecture, threat model, decisions, methodology, providers
 
 ## Known limits
 
-- DoH to a resolver that is not on the block list, by IP, bypasses the filter (not the VPN).
-- A process inside a container that can set Tailscale's firewall mark can send outside the
-  tunnel on the ports Tailscale's own traffic needs: TCP 80 and 443, UDP 3478 and UDP from port
-  41641 (test 14). Setting the mark needs root inside the container.
+- DoH to a resolver whose address is not on the block list bypasses the filter (not the VPN). The
+  list has 56 resolver addresses; the optional `hagezi` mode adds HaGeZi's list (1 480 IPv4
+  addresses on 11 December). The reference gateway runs the static mode.
+- A process inside a container that can set Tailscale's firewall mark can still send UDP from
+  source port 41641 to any address outside the tunnel, because peer endpoints are dynamic.
+  `tailscaled` holds that port, so test 14 cannot exercise it. TCP 80 and 443 and UDP 3478 with
+  the mark reach only the Tailscale control, log and DERP addresses in `ts_v4` (test 14,
+  11 December). Setting the mark needs root inside the container.
 - Clients need their own kill switch for the moments when they are not connected to the tailnet
   (Android: "Always-on VPN" and "Block connections without VPN").
 

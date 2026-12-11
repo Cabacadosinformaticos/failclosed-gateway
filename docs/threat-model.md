@@ -69,7 +69,7 @@ nothing about clients on disk (test 10).
 | Client link | S: a device without a node key uses `vpn-a` | Tailscale node keys and WireGuard authentication | none (relies on Tailscale) |
 | Client link | T: hostile network rewrites the client's routes | Out of scope on the gateway. The client needs its own kill switch | none (residual) |
 | `vpn-a` | I: client IPv6 leaves | `prerouting` rejects it with a TCP reset or ICMPv6 admin-prohibited, `forward` repeats it, no IPv6 on `eth0` and `eth1` | 6, 18 |
-| `vpn-a` | I: DNS, DoT or DoH outside AdGuard Home | DNAT of port 53, reject of port 853 and of DoH to 18 listed resolver entries | 3, 9, 18 |
+| `vpn-a` | I: DNS, DoT or DoH outside AdGuard Home | DNAT of port 53, reject of port 853 and of DoH to the 56 resolver addresses in `doh_v4` (optionally plus HaGeZi's list) | 3, 9, 18 |
 | `vpn-a` | I: a packet leaves by `eth0` when routing breaks | Blackhole in table 100, link-down routes ignored, forward accepts only `tailscale0` to `eth1` | 4d, 5, 16 |
 | `vpn-a` | I: boot window without rules | nftables loads before the network. `gw-routing` installs the blackhole first | 5 |
 | `vpn-a` | E: client reaches LAN, host or admin ports | Forward policy drop, input accepts only UDP 41641 and SSH from two hosts | 18 (no other LAN frame), 12 |
@@ -80,14 +80,15 @@ nothing about clients on disk (test 10).
 | `vpn-b` | I: forwarded traffic leaves other than through Mullvad | Forward only to `tailscale0`, output only to `tailscale0` or to `vpn-a`, established flows by interface pair | 4a to 4c, 5, 16, 17, 18 |
 | `vpn-b` | E: a client that compromises `vpn-a` reaches other tailnet nodes through `vpn-b` | Forward only for destinations outside the tailnet (`ip daddr != 100.64.0.0/10`) | none (rule added on 2 December) |
 | `vpn-a`, `vpn-b` | I: shutdown window without rules | The ruleset stays loaded until shutdown ends (no flush on stop). `tailscaled` and `gw-routing` require `nftables.service` | 5 (runs 3 to 5) |
-| `vpn-b` | E: a marked socket sends data outside the tunnel | Mark accepted only on UDP source port 41641, TCP 80 and 443, UDP 3478 | 14 |
+| `vpn-a`, `vpn-b` | E: a marked socket sends data outside the tunnel | Mark accepted only on UDP source port 41641, and on TCP 80 and 443 and UDP 3478 only to addresses in `ts_v4` (Tailscale control, log and DERP) | 14 |
+| `vpn-a`, `vpn-b` | D: `ts_v4` or `doh_v4` is stale or corrupted | `gw-sets` validates entries, applies a set in one nft transaction, keeps the previous set on failure and restores the cache at boot. A stale `ts_v4` loses a relay or the control connection and never lets traffic through | 5, 14 |
 | `vpn-b` | D: the Lisbon exit fails | `gw-exitwatch` moves to Madrid, Barcelona or Bordeaux | 17 |
 | `vpn-a` | D: `vpn-a` crashes | The client has no Internet until it is back (about 27 s in the test) and nothing leaves by another path. DNS still works, because the client reaches `vpn-b`'s DNS directly over the tailnet | 21 |
 | AdGuard Home | I: query history exposed | No query log, no statistics, volatile journal, log filters, no swap | 10 |
 | AdGuard Home | D: AdGuard Home stops | Name lookups fail until it is back (about 40 s in the test), the exit stays Mullvad and no test name goes to another resolver. The service has `Restart=always` with 10 s. A manual stop is not restarted | 21 |
 | AdGuard Home | I: a client program falls back to the LAN resolver when tailnet DNS fails | None on the gateway: the client has LAN access, so it can reach the house resolver. Client-side remedies below | 21 (one clear query seen, not reproduced) |
 | AdGuard Home | I: upstream queries bypass the tunnel | `vpn-b` sends its own traffic only through `tailscale0` | 3, 18 |
-| AdGuard Home | T: a list changes or breaks services | Lists fetched over HTTPS from fixed sources, coverage re-measured | 7, 8 |
+| AdGuard Home | T: a list changes or breaks services | Lists fetched over HTTPS from fixed sources, a local own list (`gw-extra.txt`), coverage re-measured | 7, 8 |
 | AdGuard Home | E: a client reaches the web interface | Port 3000 accepted only from two LAN hosts, not on `eth1` or `tailscale0` | 12 |
 | Mullvad and Tailscale | I: provider sees client activity | One device behind the add-on, no client identity, no client logs | none (trust) |
 | Containers | E: escape to the host | Unprivileged LXC | none (residual) |
@@ -104,19 +105,30 @@ client's own routing (not in the gateway's control, so residual).
 
 ## Residual risks
 
-**DoH by IP to an unlisted resolver.** The block list holds 18 entries. A client that sends DoH to a
-resolver outside it avoids the filter. In test 9, AliDNS at 223.5.5.5 answered with HTTP 200. The
-query still leaves through Mullvad. It is not a leak of the home address, only a bypass of the
-filtering. Clients that use HTTP/3 for DoH are stopped by the QUIC reject.
+**DoH by IP to an unlisted resolver.** The `doh_v4` set holds 56 resolver addresses (it held 18
+when test 9 found that AliDNS at 223.5.5.5 answered with HTTP 200; that address is in the set now).
+A client that sends DoH to a resolver at an address outside the set avoids the filter. The optional
+`hagezi` mode adds HaGeZi's DoH IP list (1 480 IPv4 addresses on 11 December), which narrows the gap
+and carries a small risk of blocking a site that shares an address; `/etc/gw/doh-allow.txt` lists
+exceptions. The reference gateway runs the static mode. A resolver at an address that no list
+knows still passes in both modes. The query still leaves through Mullvad. It is not a leak of the
+home address, only a bypass of the filtering. Clients that use HTTP/3 for DoH are stopped by the
+QUIC reject. On 11 December the client check rejected CleanBrowsing (185.228.168.9, new in the list)
+and 1.1.1.1. Test 9 as a whole was not repeated.
 
-**Tailscale's firewall mark opens Tailscale's ports.** A process in a container that can set mark
-0x80000 can send outside the tunnel on the ports Tailscale's own traffic needs: TCP 80 and 443
-(control and DERP), UDP 3478 (STUN) and UDP from source port 41641 (WireGuard transport). Test 14
-confirms that TCP 443 and TCP 80 connect (TCP 80 reaches LAN and Internet hosts), that UDP 3478 gets no
-reply and that every other port tested (TCP 22, TCP 8080, UDP 53) stays blocked. UDP from source port 41641
-cannot be tested from a second socket, because `tailscaled` holds that port. Setting the mark
-needs root inside the container. We could narrow the rule with a set of Tailscale's control
-and relay addresses that follows the DERP map. We have not done that.
+**Tailscale's firewall mark still opens one case.** Until 11 December a process in a container that
+could set mark 0x80000 could send outside the tunnel on the ports Tailscale's own traffic needs:
+TCP 80 and 443, UDP 3478 and UDP from source port 41641. Test 14 on 2 December showed marked TCP 443
+and 80 connecting to 1.1.1.1, and TCP 80 reaching a LAN host. Since 11 December the first three
+require a destination in the `ts_v4` set: Tailscale's control (192.200.0.0/24) and log
+(199.165.136.0/24) blocks and the DERP relays from `tailscale debug derp-map` (93 relays), refreshed
+every hour. The rerun of test 14 inside both containers got no connection for every marked case
+outside the set, and the positive control (marked TCP 443 to 192.200.0.101 and to a DERP relay)
+still connected. What remains is UDP from source port 41641, which the firewall lets out to any
+address because peer endpoints are dynamic. Test 14 cannot exercise it, because `tailscaled` holds
+the port, but a process that could bind it and set the mark would leave the tunnel by UDP. A marked
+socket also still reaches the addresses in `ts_v4`. Setting the mark needs root inside the
+container.
 
 **Client DNS can fall back to the house resolver.** In test 21, with AdGuard Home stopped on `vpn-b`,
 the laptop sent one query in clear to the house resolver (192.168.1.215), which resolves through the

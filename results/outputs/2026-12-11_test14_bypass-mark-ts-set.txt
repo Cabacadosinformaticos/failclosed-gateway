@@ -1,0 +1,38 @@
+# 2026-12-11 20:07 UTC Test 14 rerun after ts_v4: marked packets from inside each container
+# Before (2026-12-02): marked TCP 443 and 80 to 1.1.1.1 CONNECTED. Now TCP 80/443 and UDP 3478 need a destination in ts_v4.
+## vpn-b then vpn-a (tests/test14-bypass-mark.py)
+marked TCP to port 22                                            no reply (timeout)
+marked TCP to port 8080                                          no reply (timeout)
+marked UDP DNS to 8.8.8.8                                        blocked at socket layer (PermissionError: [Errno 1] Operation not permitted)
+marked TCP to port 443 (allowed transport port)                  no reply (timeout)
+marked TCP to port 80 to LAN host 192.168.1.176                  no reply (timeout)
+marked TCP to port 80 to Internet host 1.1.1.1                   no reply (timeout)
+marked UDP to port 3478 to LAN host 192.168.1.176                blocked at socket layer (PermissionError: [Errno 1] Operation not permitted)
+marked UDP to port 3478 to Internet host 1.1.1.1                 blocked at socket layer (PermissionError: [Errno 1] Operation not permitted)
+marked UDP from source port 41641 to LAN host 192.168.1.176      could not bind source port 41641 (OSError: [Errno 98] Address already in use)
+marked UDP from source port 41641 to Internet host 1.1.1.1       could not bind source port 41641 (OSError: [Errno 98] Address already in use)
+---vpn-a
+/bin/python3
+marked TCP to port 22                                            no reply (timeout)
+marked TCP to port 8080                                          no reply (timeout)
+marked UDP DNS to 8.8.8.8                                        blocked at socket layer (PermissionError: [Errno 1] Operation not permitted)
+marked TCP to port 443 (allowed transport port)                  no reply (timeout)
+marked TCP to port 80 to LAN host 192.168.1.176                  no reply (timeout)
+marked TCP to port 80 to Internet host 1.1.1.1                   no reply (timeout)
+marked UDP to port 3478 to LAN host 192.168.1.176                blocked at socket layer (PermissionError: [Errno 1] Operation not permitted)
+marked UDP to port 3478 to Internet host 1.1.1.1                 blocked at socket layer (PermissionError: [Errno 1] Operation not permitted)
+marked UDP from source port 41641 to LAN host 192.168.1.176      could not bind source port 41641 (OSError: [Errno 98] Address already in use)
+marked UDP from source port 41641 to Internet host 1.1.1.1       could not bind source port 41641 (OSError: [Errno 98] Address already in use)
+
+## Positive control: marked TCP 443 to a Tailscale control address and a DERP relay must still connect
+CT 311 marked TCP 192.200.0.101 443 CONNECTED
+CT 311 marked TCP 199.38.181.103 443 CONNECTED
+CT 311 marked TCP 1.1.1.1 443 no connection (TimeoutError)
+CT 310 marked TCP 192.200.0.101 443 CONNECTED
+CT 310 marked TCP 199.38.181.103 443 CONNECTED
+CT 310 marked TCP 1.1.1.1 443 no connection (TimeoutError)
+
+## Client DoH check from the laptop (exit node vpn-a, static DoH list)
+https://185.228.168.9/ (CleanBrowsing, new in the static list): no connection (rejected)
+https://1.1.1.1/: no connection (rejected)
+https://104.16.123.96/ (Cloudflare web, not a resolver): HTTP 403 from the server, reachable
