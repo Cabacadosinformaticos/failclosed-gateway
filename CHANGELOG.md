@@ -2,7 +2,7 @@
 
 All notable changes to this project. Dates are in ISO format.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-12
 
 ### Added
 - One-command installer for Proxmox VE (`install/install.sh`) with a dry-run mode.
