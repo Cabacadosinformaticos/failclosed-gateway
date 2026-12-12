@@ -1,0 +1,287 @@
+#!/usr/bin/python3
+"""Choose the AdGuard Home block list profile and the upstream DNS servers on vpn-b.
+
+  gw-dns-profile list                      profiles and upstreams, with what each one does
+  gw-dns-profile show                      what is configured now
+  gw-dns-profile apply [--filters P] [--upstream U] [--provider NAME] [--no-restart]
+
+The choice is written into /opt/AdGuardHome/AdGuardHome.yaml (the filters list and
+dns.upstream_dns) and recorded in /etc/gw/dns.conf. AdGuard Home is restarted unless
+--no-restart is given; it downloads any list it does not have yet. Every list keeps a fixed
+id, so a cached copy in data/filters/<id>.txt always belongs to the same URL.
+"""
+import os
+import re
+import subprocess
+import sys
+
+YAML = os.environ.get("GW_AGH_YAML", "/opt/AdGuardHome/AdGuardHome.yaml")
+STATE = os.environ.get("GW_DNS_STATE", "/etc/gw/dns.conf")
+H = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock"
+REG = "https://adguardteam.github.io/HostlistsRegistry/assets"
+
+# id: (name, url)
+LISTS = {
+    1: ("HaGeZi Multi PRO", f"{H}/pro.txt"),
+    2: ("AdGuard DNS filter", f"{REG}/filter_1.txt"),
+    3: ("HaGeZi Threat Intelligence Feeds medium", f"{H}/tif.medium.txt"),
+    4: ("HaGeZi DoH only", f"{H}/doh.txt"),
+    5: ("Gateway extra list", "/opt/AdGuardHome/userfilters/gw-extra.txt"),
+    6: ("HaGeZi Multi LIGHT", f"{H}/light.txt"),
+    7: ("HaGeZi Threat Intelligence Feeds mini", f"{H}/tif.mini.txt"),
+    8: ("HaGeZi Threat Intelligence Feeds full", f"{H}/tif.txt"),
+    9: ("AdGuard phishing URL list", f"{REG}/filter_30.txt"),
+    10: ("Phishing Army extended", "https://phishing.army/download/phishing_army_blocklist_extended.txt"),
+    11: ("URLhaus malicious URL list", f"{REG}/filter_11.txt"),
+    12: ("HaGeZi native Windows and Office", f"{H}/native.winoffice.txt"),
+    13: ("HaGeZi DynDNS", f"{H}/dyndns.txt"),
+    14: ("HaGeZi Multi PRO++", f"{H}/pro.plus.txt"),
+    15: ("HaGeZi Badware Hoster", f"{H}/hoster.txt"),
+    16: ("HaGeZi Most Abused TLDs", f"{H}/spam-tlds.txt"),
+}
+
+# The DoH list (4) is in every profile: it stops clients from bypassing the gateway's DNS with
+# a browser or app resolver, so it is part of the gateway, not of ad blocking.
+PROFILES = {
+    "none": ([4], 1024,
+             "No ad, tracker or threat blocking. Only the DoH list, which stops clients from "
+             "bypassing the gateway's DNS.",
+             "Nothing breaks; no protection beyond what the upstream resolver filters."),
+    "minimal": ([6, 7, 4], 1024,
+                "HaGeZi Light (ads and trackers, about 105 000 rules), Threat Intelligence mini "
+                "and the DoH list.",
+                "Very low breakage. Blocks fewer trackers and threats than normal."),
+    "normal": ([1, 2, 3, 4, 5], 1024,
+               "HaGeZi Pro, AdGuard DNS filter, Threat Intelligence medium, the DoH list and "
+               "the gateway's own list. The configuration tested in the report.",
+               "Low breakage: an odd tracking link or app analytics screen. AdGuard Home uses "
+               "about 210 MB, 450 MB at the daily update."),
+    "heavy": ([1, 2, 8, 4, 5, 9, 10, 11, 12, 13], 1536,
+              "Normal with Threat Intelligence full instead of medium, plus the AdGuard "
+              "phishing list, Phishing Army, URLhaus, Windows and Office telemetry and dynamic "
+              "DNS domains.",
+              "Windows activity history and some Office diagnostics stop; DuckDNS, No-IP and "
+              "similar names stop resolving (self-hosted remote access); a rare legitimate site "
+              "listed after a compromise. About 470 MB, 700 MB at the daily update."),
+    "extreme": ([14, 2, 8, 4, 5, 9, 10, 11, 12, 13, 15, 16], 1536,
+                "Heavy with HaGeZi Pro++ instead of Pro, Badware Hoster and the most abused "
+                "top-level domains (.biz, .club, .shop, .top and about 440 more).",
+                "High breakage: Google Tag Manager, the Instagram graph host, some "
+                "shopping and affiliate links, free hosting sites such as blogspot.com, and "
+                "whole top-level domains. Expect to add allow rules."),
+}
+DEFAULT_PROFILE = "normal"
+
+# name: (servers, label, note, providers allowed or None for any)
+UPSTREAMS = {
+    "quad9": (["https://9.9.9.9/dns-query", "https://149.112.112.112/dns-query"],
+              "Quad9, blocks malware and phishing (default)",
+              "Swiss foundation, no logging of addresses. About 90 ms per lookup through Mullvad Lisbon.", None),
+    "mullvad-tunnel": (["10.64.0.1"],
+                       "Mullvad resolver inside the tunnel, no filtering",
+                       "Plain DNS inside the WireGuard tunnel, answered by the Mullvad server itself. "
+                       "Fastest (about 52 ms); Mullvad already sees the traffic, so no extra party. "
+                       "Validates DNSSEC.", {"tailscale-mullvad", "mullvad"}),
+    "mullvad": (["https://194.242.2.2/dns-query"], "Mullvad DoH, no filtering",
+                "About 95 ms through Mullvad Lisbon.", None),
+    "mullvad-adblock": (["https://194.242.2.3/dns-query"], "Mullvad DoH, ads and trackers", "", None),
+    "mullvad-base": (["https://194.242.2.4/dns-query"], "Mullvad DoH, ads, trackers and malware", "", None),
+    "mullvad-extended": (["https://194.242.2.5/dns-query"], "Mullvad DoH, base plus social media trackers", "", None),
+    "mullvad-all": (["https://194.242.2.9/dns-query"], "Mullvad DoH, everything including adult and gambling", "", None),
+    "cloudflare": (["https://1.1.1.1/dns-query", "https://1.0.0.1/dns-query"], "Cloudflare, no filtering",
+                   "Fastest DoH through Mullvad Lisbon (about 58 ms). Keeps logs for 25 hours.", None),
+    "cloudflare-security": (["https://1.1.1.2/dns-query", "https://1.0.0.2/dns-query"],
+                            "Cloudflare, blocks malware", "", None),
+    "cloudflare-family": (["https://1.1.1.3/dns-query", "https://1.0.0.3/dns-query"],
+                          "Cloudflare, blocks malware and adult content", "", None),
+    "adguard": (["https://94.140.14.14/dns-query", "https://94.140.15.15/dns-query"],
+                "AdGuard DNS, ads and trackers", "", None),
+    "adguard-family": (["https://94.140.14.15/dns-query", "https://94.140.15.16/dns-query"],
+                       "AdGuard DNS, ads, trackers and adult content", "", None),
+    "controld": (["https://76.76.2.0/p0"], "Control D, no filtering", "", None),
+    "controld-malware": (["https://76.76.2.1/p1"], "Control D, blocks malware", "", None),
+    "controld-ads": (["https://76.76.2.2/p2"], "Control D, ads, trackers and malware", "", None),
+    "controld-family": (["https://76.76.2.4/family"], "Control D, adult content", "", None),
+    "cleanbrowsing-security": (["https://185.228.168.9/doh/security-filter/",
+                                "https://185.228.169.9/doh/security-filter/"],
+                               "CleanBrowsing, blocks malware and phishing", "", None),
+    "cleanbrowsing-adult": (["https://185.228.168.10/doh/adult-filter/"],
+                            "CleanBrowsing, malware and adult content", "", None),
+    "cleanbrowsing-family": (["https://185.228.168.168/doh/family-filter/",
+                              "https://185.228.169.168/doh/family-filter/"],
+                             "CleanBrowsing, malware, adult content and mixed-content sites", "", None),
+    "google": (["https://8.8.8.8/dns-query", "https://8.8.4.4/dns-query"], "Google, no filtering",
+               "Logs queries; no filtering.", None),
+}
+DEFAULT_UPSTREAM = "quad9"
+# OpenDNS is not offered: its DoH needs the name doh.opendns.com, which the DoH list blocks,
+# and every upstream here is reached by address so that no bootstrap lookup is needed.
+
+
+def die(msg):
+    print(f"gw-dns-profile: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def filters_block(profile):
+    out = ["filters:"]
+    for i in PROFILES[profile][0]:
+        name, url = LISTS[i]
+        out += ["  - enabled: true", f"    url: {url}", f"    name: {name}", f"    id: {i}"]
+    return out
+
+
+def replace_top_block(lines, key, new):
+    """Replace a top-level key and its indented body."""
+    try:
+        start = next(n for n, l in enumerate(lines) if l == f"{key}:" or l.startswith(f"{key}: "))
+    except StopIteration:
+        die(f"{key} not found in {YAML}")
+    end = start + 1
+    while end < len(lines) and (lines[end].startswith(" ") or lines[end] == ""):
+        end += 1
+    return lines[:start] + new + lines[end:]
+
+
+def replace_upstreams(lines, servers):
+    try:
+        start = next(n for n, l in enumerate(lines) if l.startswith("  upstream_dns:"))
+    except StopIteration:
+        die(f"dns.upstream_dns not found in {YAML}")
+    end = start + 1
+    while end < len(lines) and lines[end].startswith("    - "):
+        end += 1
+    return lines[:start] + ["  upstream_dns:"] + [f"    - {s}" for s in servers] + lines[end:]
+
+
+def current():
+    state = {}
+    if os.path.exists(STATE):
+        for l in open(STATE):
+            m = re.match(r"^([A-Z_]+)=(.*)$", l.strip())
+            if m:
+                state[m.group(1)] = m.group(2)
+    return state
+
+
+def mem_mb():
+    for l in open("/proc/meminfo"):
+        if l.startswith("MemTotal:"):
+            return int(l.split()[1]) // 1024
+    return 0
+
+
+def cmd_list():
+    print("Block list profiles (default normal):")
+    for k, (ids, mem, what, risk) in PROFILES.items():
+        print(f"  {k:9} {what}\n            Risk: {risk}\n            Memory: {mem} MB or more for the container.")
+    print("\nUpstream DNS servers (default quad9):")
+    for k, (srv, label, note, prov) in UPSTREAMS.items():
+        extra = f" Only with provider {' or '.join(sorted(prov))}." if prov else ""
+        print(f"  {k:23} {label}. {note}{extra}".rstrip())
+
+
+def cmd_show():
+    s = current()
+    print(f"profile:  {s.get('FILTER_PROFILE', 'unknown')}")
+    print(f"upstream: {s.get('UPSTREAM', 'unknown')}")
+    if os.path.exists(YAML):
+        lines = open(YAML).read().splitlines()
+        names = [l.split("name:", 1)[1].strip() for l in lines
+                 if l.startswith("    name:")]
+        print("lists:    " + "; ".join(names))
+        ups = []
+        try:
+            n = next(i for i, l in enumerate(lines) if l.startswith("  upstream_dns:")) + 1
+            while n < len(lines) and lines[n].startswith("    - "):
+                ups.append(lines[n][6:]); n += 1
+        except StopIteration:
+            pass
+        print("servers:  " + " ".join(ups))
+    print(f"memory:   {mem_mb()} MB in this container")
+
+
+def cmd_apply(args):
+    profile = upstream = provider = None
+    restart = True
+    it = iter(args)
+    for a in it:
+        if a == "--filters":
+            profile = next(it, None)
+        elif a == "--upstream":
+            upstream = next(it, None)
+        elif a == "--provider":
+            provider = next(it, None)
+        elif a == "--no-restart":
+            restart = False
+        else:
+            die(f"unknown option {a}")
+    state = current()
+    profile = profile or state.get("FILTER_PROFILE", DEFAULT_PROFILE)
+    upstream = upstream or state.get("UPSTREAM", DEFAULT_UPSTREAM)
+    provider = provider or state.get("PROVIDER", "")
+    if profile not in PROFILES:
+        die(f"unknown profile {profile} (valid: {', '.join(PROFILES)})")
+    if upstream not in UPSTREAMS:
+        die(f"unknown upstream {upstream} (valid: {', '.join(UPSTREAMS)})")
+    allowed = UPSTREAMS[upstream][3]
+    if allowed and provider not in allowed:
+        die(f"upstream {upstream} needs provider {' or '.join(sorted(allowed))}, not '{provider or 'unknown'}'")
+    if not os.path.exists(YAML):
+        die(f"{YAML} not found")
+    lines = open(YAML).read().splitlines()
+    lines = replace_top_block(lines, "filters", filters_block(profile))
+    lines = replace_upstreams(lines, UPSTREAMS[upstream][0])
+    if restart:
+        subprocess.run(["systemctl", "stop", "AdGuardHome"], check=False)
+    tmp = YAML + ".new"
+    with open(tmp, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, YAML)
+    # Drop cached copies of lists this profile does not use, so that a later switch downloads
+    # them fresh instead of loading a copy saved under the same id by an older configuration.
+    cache = os.path.join(os.path.dirname(YAML), "data", "filters")
+    keep = {f"{i}.txt" for i in PROFILES[profile][0]}
+    if os.path.isdir(cache):
+        for name in os.listdir(cache):
+            if name.endswith(".txt") and name not in keep:
+                os.remove(os.path.join(cache, name))
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE, "w") as f:
+        f.write(f"FILTER_PROFILE={profile}\nUPSTREAM={upstream}\nPROVIDER={provider}\n")
+    need = PROFILES[profile][1]
+    print(f"profile {profile}, upstream {upstream} written to {YAML}")
+    if mem_mb() and mem_mb() < need - 64:
+        print(f"warning: profile {profile} needs about {need} MB for the container; it has {mem_mb()} MB. "
+              f"On the host: pct set <vmid> --memory {need}", file=sys.stderr)
+    if restart:
+        subprocess.run(["systemctl", "start", "AdGuardHome"], check=True)
+        print("AdGuard Home started; new lists download in the background")
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        return
+    cmd = sys.argv[1]
+    if cmd == "list":
+        cmd_list()
+    elif cmd == "menu-profiles":  # for the installer: key, memory, what, risk
+        for k, (ids, mem, what, risk) in PROFILES.items():
+            print(f"{k}	{mem}	{what}	{risk}")
+    elif cmd == "menu-upstreams":  # for the installer: key, label, providers
+        for k, (srv, label, note, prov) in UPSTREAMS.items():
+            print(f"{k}	{label}	{','.join(sorted(prov)) if prov else ''}")
+    elif cmd == "show":
+        cmd_show()
+    elif cmd == "apply":
+        if os.geteuid() != 0:
+            die("apply must run as root")
+        cmd_apply(sys.argv[2:])
+    else:
+        die(f"unknown command {cmd}")
+
+
+if __name__ == "__main__":
+    main()

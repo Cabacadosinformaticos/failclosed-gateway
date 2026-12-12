@@ -1,0 +1,19 @@
+# 2026-12-12T16:41:27+00:00 Upstream DNS choices measured from vpn-b through the Mullvad exit pt-lis-wg-201
+## upstream timing through the exit (dig over DoH by address, example.net query time after a first lookup)
+quad9                    9.9.9.9          query=91ms doubleclick=172.217.171.46
+mullvad                  194.242.2.2      query=92ms doubleclick=142.250.117.138
+mullvad-adblock          194.242.2.3      query=97ms doubleclick=none
+mullvad-base             194.242.2.4      query=92ms doubleclick=none
+cloudflare               1.1.1.1          query=60ms doubleclick=216.58.205.78
+cloudflare-security      1.1.1.2          query=58ms doubleclick=142.251.168.113
+adguard                  94.140.14.14     query=92ms doubleclick=0.0.0.0
+controld                 76.76.2.0        query=79ms doubleclick=172.217.20.238
+controld-ads             76.76.2.2        query=74ms doubleclick=0.0.0.0
+cleanbrowsing-security   185.228.168.9    query=79ms doubleclick=216.58.205.174
+google                   8.8.8.8          query=91ms doubleclick=216.58.205.78
+## plain DNS on port 53 inside the Mullvad tunnel
+10.64.0.1    query=52ms doubleclick=64.233.167.101
+194.242.2.4  query=52ms doubleclick=64.233.167.100
+9.9.9.9      query=52ms doubleclick=64.233.167.102
+## OpenDNS DoH by address
+;; ERROR: short (< header size) message

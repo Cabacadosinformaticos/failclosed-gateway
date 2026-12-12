@@ -136,6 +136,8 @@ user_rules:
   - '@@||signifyd.com^'
   - '@@||siftscience.com^'
   - '@@||awin1.com^'
+  - '! E-mail click tracking used by legitimate senders; the heavy profiles block it'
+  - '@@||click.pstmrk.it^'
 dhcp:
   enabled: false
   interface_name: ""

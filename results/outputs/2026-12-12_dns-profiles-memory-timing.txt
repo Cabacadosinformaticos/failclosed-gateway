@@ -1,0 +1,42 @@
+# 2026-12-12T15:34:08+00:00 AdGuard Home memory and lookup time on vpn-b, normal block lists against heavy
+# vpn-b: 1024 MB, no swap. RSS and VmHWM from /proc/<pid>/status of AdGuardHome; CT anon from the container's memory.stat.
+
+## normal lists loaded (HaGeZi Pro, AdGuard DNS filter, TIF medium, DoH only, own list)
+before: VmHWM:	 444392 kB VmRSS:	 211328 kB
+(VmHWM is the peak of the daily list update since the last restart)
+
+## heavy lists added through the AdGuard Home API (TIF full replaces TIF medium)
+OK 15907 rules
+ <- AdGuard_phishing_URL_list
+OK 146668 rules
+ <- Phishing_Army_extended
+OK 2363 rules
+ <- URLhaus_malicious_URL_list
+OK 407 rules
+ <- HaGeZi_native_Windows_Office
+OK 1948 rules
+ <- HaGeZi_DynDNS
+1 True 234512 HaGeZi Multi PRO
+2 True 200171 AdGuard DNS filter
+3 True 829076 HaGeZi Threat Intelligence Feeds full
+4 True 3629 HaGeZi DoH only
+5 True 17 Gateway extra list
+1797435321 True 15907 AdGuard_phishing_URL_list
+1797435322 True 146668 Phishing_Army_extended
+1797435323 True 2363 URLhaus_malicious_URL_list
+1797435324 True 407 HaGeZi_native_Windows_Office
+1797435325 True 1948 HaGeZi_DynDNS
+after: VmHWM:	 494616 kB VmRSS:	 473192 kB
+
+## forced update of every list (POST /control/filtering/refresh), sampled every second for 120 s
+{"updated":3}
+ refresh done
+peak RSS sampled: 623 MB; VmHWM: 693.633 MB; now RSS 325.047 MB; CT anon peak 703 MB; oom: oom_kill 0
+
+## lookup time: 248 common host names, AdGuard Home restarted before each run (empty cache), dig to 127.0.0.1
+HEAVY uncached: n=248 mean=81 median=87 p90=105 max=160 ms
+HEAVY cached:   n=248 mean=0 median=0 p90=1 max=1 ms
+HEAVY CPU ticks during test: 18; RSS 260 MB; load 0.54 0.40 0.35
+NORMAL uncached: n=248 mean=79 median=88 p90=89 max=209 ms
+NORMAL cached:   n=248 mean=0 median=0 p90=1 max=1 ms
+NORMAL CPU ticks during test: 16; RSS 163 MB; load 0.50 0.41 0.35

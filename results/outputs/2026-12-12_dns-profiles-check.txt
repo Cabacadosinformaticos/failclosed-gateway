@@ -1,0 +1,114 @@
+# 2026-12-12T17:02:41+00:00 DNS profiles on vpn-b: every profile and upstream written to a copy of AdGuardHome.yaml and checked by AdGuard Home
+# AdGuard Home, version v0.107.80
+none     quad9                    lists=1  valid  https://9.9.9.9/dns-query https://149.112.112.112/dns-query 
+none     mullvad-tunnel           lists=1  valid  10.64.0.1 
+none     mullvad                  lists=1  valid  https://194.242.2.2/dns-query 
+none     mullvad-adblock          lists=1  valid  https://194.242.2.3/dns-query 
+none     mullvad-base             lists=1  valid  https://194.242.2.4/dns-query 
+none     mullvad-extended         lists=1  valid  https://194.242.2.5/dns-query 
+none     mullvad-all              lists=1  valid  https://194.242.2.9/dns-query 
+none     cloudflare               lists=1  valid  https://1.1.1.1/dns-query https://1.0.0.1/dns-query 
+none     cloudflare-security      lists=1  valid  https://1.1.1.2/dns-query https://1.0.0.2/dns-query 
+none     cloudflare-family        lists=1  valid  https://1.1.1.3/dns-query https://1.0.0.3/dns-query 
+none     adguard                  lists=1  valid  https://94.140.14.14/dns-query https://94.140.15.15/dns-query 
+none     adguard-family           lists=1  valid  https://94.140.14.15/dns-query https://94.140.15.16/dns-query 
+none     controld                 lists=1  valid  https://76.76.2.0/p0 
+none     controld-malware         lists=1  valid  https://76.76.2.1/p1 
+none     controld-ads             lists=1  valid  https://76.76.2.2/p2 
+none     controld-family          lists=1  valid  https://76.76.2.4/family 
+none     cleanbrowsing-security   lists=1  valid  https://185.228.168.9/doh/security-filter/ https://185.228.169.9/doh/security-filter/ 
+none     cleanbrowsing-adult      lists=1  valid  https://185.228.168.10/doh/adult-filter/ 
+none     cleanbrowsing-family     lists=1  valid  https://185.228.168.168/doh/family-filter/ https://185.228.169.168/doh/family-filter/ 
+none     google                   lists=1  valid  https://8.8.8.8/dns-query https://8.8.4.4/dns-query 
+minimal  quad9                    lists=3  valid  https://9.9.9.9/dns-query https://149.112.112.112/dns-query 
+minimal  mullvad-tunnel           lists=3  valid  10.64.0.1 
+minimal  mullvad                  lists=3  valid  https://194.242.2.2/dns-query 
+minimal  mullvad-adblock          lists=3  valid  https://194.242.2.3/dns-query 
+minimal  mullvad-base             lists=3  valid  https://194.242.2.4/dns-query 
+minimal  mullvad-extended         lists=3  valid  https://194.242.2.5/dns-query 
+minimal  mullvad-all              lists=3  valid  https://194.242.2.9/dns-query 
+minimal  cloudflare               lists=3  valid  https://1.1.1.1/dns-query https://1.0.0.1/dns-query 
+minimal  cloudflare-security      lists=3  valid  https://1.1.1.2/dns-query https://1.0.0.2/dns-query 
+minimal  cloudflare-family        lists=3  valid  https://1.1.1.3/dns-query https://1.0.0.3/dns-query 
+minimal  adguard                  lists=3  valid  https://94.140.14.14/dns-query https://94.140.15.15/dns-query 
+minimal  adguard-family           lists=3  valid  https://94.140.14.15/dns-query https://94.140.15.16/dns-query 
+minimal  controld                 lists=3  valid  https://76.76.2.0/p0 
+minimal  controld-malware         lists=3  valid  https://76.76.2.1/p1 
+minimal  controld-ads             lists=3  valid  https://76.76.2.2/p2 
+minimal  controld-family          lists=3  valid  https://76.76.2.4/family 
+minimal  cleanbrowsing-security   lists=3  valid  https://185.228.168.9/doh/security-filter/ https://185.228.169.9/doh/security-filter/ 
+minimal  cleanbrowsing-adult      lists=3  valid  https://185.228.168.10/doh/adult-filter/ 
+minimal  cleanbrowsing-family     lists=3  valid  https://185.228.168.168/doh/family-filter/ https://185.228.169.168/doh/family-filter/ 
+minimal  google                   lists=3  valid  https://8.8.8.8/dns-query https://8.8.4.4/dns-query 
+normal   quad9                    lists=5  valid  https://9.9.9.9/dns-query https://149.112.112.112/dns-query 
+normal   mullvad-tunnel           lists=5  valid  10.64.0.1 
+normal   mullvad                  lists=5  valid  https://194.242.2.2/dns-query 
+normal   mullvad-adblock          lists=5  valid  https://194.242.2.3/dns-query 
+normal   mullvad-base             lists=5  valid  https://194.242.2.4/dns-query 
+normal   mullvad-extended         lists=5  valid  https://194.242.2.5/dns-query 
+normal   mullvad-all              lists=5  valid  https://194.242.2.9/dns-query 
+normal   cloudflare               lists=5  valid  https://1.1.1.1/dns-query https://1.0.0.1/dns-query 
+normal   cloudflare-security      lists=5  valid  https://1.1.1.2/dns-query https://1.0.0.2/dns-query 
+normal   cloudflare-family        lists=5  valid  https://1.1.1.3/dns-query https://1.0.0.3/dns-query 
+normal   adguard                  lists=5  valid  https://94.140.14.14/dns-query https://94.140.15.15/dns-query 
+normal   adguard-family           lists=5  valid  https://94.140.14.15/dns-query https://94.140.15.16/dns-query 
+normal   controld                 lists=5  valid  https://76.76.2.0/p0 
+normal   controld-malware         lists=5  valid  https://76.76.2.1/p1 
+normal   controld-ads             lists=5  valid  https://76.76.2.2/p2 
+normal   controld-family          lists=5  valid  https://76.76.2.4/family 
+normal   cleanbrowsing-security   lists=5  valid  https://185.228.168.9/doh/security-filter/ https://185.228.169.9/doh/security-filter/ 
+normal   cleanbrowsing-adult      lists=5  valid  https://185.228.168.10/doh/adult-filter/ 
+normal   cleanbrowsing-family     lists=5  valid  https://185.228.168.168/doh/family-filter/ https://185.228.169.168/doh/family-filter/ 
+normal   google                   lists=5  valid  https://8.8.8.8/dns-query https://8.8.4.4/dns-query 
+heavy    quad9                    lists=10 valid  https://9.9.9.9/dns-query https://149.112.112.112/dns-query 
+heavy    mullvad-tunnel           lists=10 valid  10.64.0.1 
+heavy    mullvad                  lists=10 valid  https://194.242.2.2/dns-query 
+heavy    mullvad-adblock          lists=10 valid  https://194.242.2.3/dns-query 
+heavy    mullvad-base             lists=10 valid  https://194.242.2.4/dns-query 
+heavy    mullvad-extended         lists=10 valid  https://194.242.2.5/dns-query 
+heavy    mullvad-all              lists=10 valid  https://194.242.2.9/dns-query 
+heavy    cloudflare               lists=10 valid  https://1.1.1.1/dns-query https://1.0.0.1/dns-query 
+heavy    cloudflare-security      lists=10 valid  https://1.1.1.2/dns-query https://1.0.0.2/dns-query 
+heavy    cloudflare-family        lists=10 valid  https://1.1.1.3/dns-query https://1.0.0.3/dns-query 
+heavy    adguard                  lists=10 valid  https://94.140.14.14/dns-query https://94.140.15.15/dns-query 
+heavy    adguard-family           lists=10 valid  https://94.140.14.15/dns-query https://94.140.15.16/dns-query 
+heavy    controld                 lists=10 valid  https://76.76.2.0/p0 
+heavy    controld-malware         lists=10 valid  https://76.76.2.1/p1 
+heavy    controld-ads             lists=10 valid  https://76.76.2.2/p2 
+heavy    controld-family          lists=10 valid  https://76.76.2.4/family 
+heavy    cleanbrowsing-security   lists=10 valid  https://185.228.168.9/doh/security-filter/ https://185.228.169.9/doh/security-filter/ 
+heavy    cleanbrowsing-adult      lists=10 valid  https://185.228.168.10/doh/adult-filter/ 
+heavy    cleanbrowsing-family     lists=10 valid  https://185.228.168.168/doh/family-filter/ https://185.228.169.168/doh/family-filter/ 
+heavy    google                   lists=10 valid  https://8.8.8.8/dns-query https://8.8.4.4/dns-query 
+extreme  quad9                    lists=12 valid  https://9.9.9.9/dns-query https://149.112.112.112/dns-query 
+extreme  mullvad-tunnel           lists=12 valid  10.64.0.1 
+extreme  mullvad                  lists=12 valid  https://194.242.2.2/dns-query 
+extreme  mullvad-adblock          lists=12 valid  https://194.242.2.3/dns-query 
+extreme  mullvad-base             lists=12 valid  https://194.242.2.4/dns-query 
+extreme  mullvad-extended         lists=12 valid  https://194.242.2.5/dns-query 
+extreme  mullvad-all              lists=12 valid  https://194.242.2.9/dns-query 
+extreme  cloudflare               lists=12 valid  https://1.1.1.1/dns-query https://1.0.0.1/dns-query 
+extreme  cloudflare-security      lists=12 valid  https://1.1.1.2/dns-query https://1.0.0.2/dns-query 
+extreme  cloudflare-family        lists=12 valid  https://1.1.1.3/dns-query https://1.0.0.3/dns-query 
+extreme  adguard                  lists=12 valid  https://94.140.14.14/dns-query https://94.140.15.15/dns-query 
+extreme  adguard-family           lists=12 valid  https://94.140.14.15/dns-query https://94.140.15.16/dns-query 
+extreme  controld                 lists=12 valid  https://76.76.2.0/p0 
+extreme  controld-malware         lists=12 valid  https://76.76.2.1/p1 
+extreme  controld-ads             lists=12 valid  https://76.76.2.2/p2 
+extreme  controld-family          lists=12 valid  https://76.76.2.4/family 
+extreme  cleanbrowsing-security   lists=12 valid  https://185.228.168.9/doh/security-filter/ https://185.228.169.9/doh/security-filter/ 
+extreme  cleanbrowsing-adult      lists=12 valid  https://185.228.168.10/doh/adult-filter/ 
+extreme  cleanbrowsing-family     lists=12 valid  https://185.228.168.168/doh/family-filter/ https://185.228.169.168/doh/family-filter/ 
+extreme  google                   lists=12 valid  https://8.8.8.8/dns-query https://8.8.4.4/dns-query 
+total: 100 valid, 0 invalid
+## refused choices (copy of the configuration)
+--filters huge -> exit 1: gw-dns-profile: unknown profile huge (valid: none, minimal, normal, heavy, extreme)
+--upstream opendns -> exit 1: gw-dns-profile: unknown upstream opendns (valid: quad9, mullvad-tunnel, mullvad, mullvad-adblock, mullvad-base
+--upstream mullvad-tunnel --provider proton -> exit 1: gw-dns-profile: upstream mullvad-tunnel needs provider mullvad or tailscale-mullvad, not 'proton'
+copy unchanged after the refused choices
+## gw-dns-profile show (live)
+profile:  heavy
+upstream: quad9
+lists:    HaGeZi Multi PRO; AdGuard DNS filter; HaGeZi Threat Intelligence Feeds full; HaGeZi DoH only; Gateway extra list; AdGuard phishing URL list; Phishing Army extended; URLhaus malicious URL list; HaGeZi native Windows and Office; HaGeZi DynDNS
+servers:  https://9.9.9.9/dns-query https://149.112.112.112/dns-query
+memory:   1024 MB in this container
