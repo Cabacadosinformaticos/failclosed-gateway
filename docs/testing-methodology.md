@@ -18,7 +18,11 @@ on 14 November (`docs/notes/plano-testes-rascunho.md`). The prototype was built 
 15 November, tests 18 to 20 on 30 November, and on 2 December we hardened the configuration, reran
 tests 3, 5, 10, 14, 15, 17 and 18. Test 21 ran on 10 December. On 11 December, after adding the DoH and Tailscale
 address sets and the project's own AdGuard Home list, we reran tests 5, 14 and 18, and ran
-superadblocktest.com before and after the list.
+superadblocktest.com before and after the list. On 12 December we checked the block list
+profiles: every profile and upstream against AdGuard Home's own config check, memory and lookup
+time with `normal` and `heavy`, the upstreams through the exit, and test 7 again on `heavy`
+(`results/README.md`). We ran every test together, in joint sessions from the same laptop, so the
+outputs of both parts are interleaved in time.
 
 **Captures outside the containers.** A capture inside a container shows what its network stack
 reports. We run `tcpdump` on the Proxmox host, on the bridge `vmbr0`, so we see what leaves the

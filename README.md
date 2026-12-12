@@ -1,4 +1,4 @@
-# Tailscale Mullvad Gateway
+# Fail-closed Gateway
 
 [![CI](https://github.com/Cabacadosinformaticos/failclosed-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/Cabacadosinformaticos/failclosed-gateway/actions/workflows/ci.yml)
 
@@ -30,7 +30,7 @@ selects `vpn-a` as exit node and gets:
 | Container | Role |
 |---|---|
 | `vpn-a` | Advertises the exit node to the tailnet. Policy routing sends all client traffic to `vpn-b` over a private transit link; nothing from a client may leave by the LAN. Redirects every plain DNS query to AdGuard Home, rejects DoT, DoH to 56 known resolver addresses, QUIC and IPv6. CAKE shares the link per client without a rate cap. |
-| `vpn-b` | Uses a Mullvad exit node of the Tailscale add-on. Runs AdGuard Home (HaGeZi Pro, AdGuard DNS filter, HaGeZi TIF, DoH list and the project's own list) with Quad9 over DoH as upstream. Its firewall only lets `vpn-a`'s traffic out through the tunnel. `gw-exitwatch` moves to another Mullvad node when Lisbon fails and back when it returns. |
+| `vpn-b` | Uses a Mullvad exit node of the Tailscale add-on. Runs AdGuard Home with one of five block list profiles chosen at install (default `normal`: HaGeZi Pro, AdGuard DNS filter, HaGeZi TIF, DoH list and the project's own list) and Quad9 over DoH as the default upstream. Its firewall only lets `vpn-a`'s traffic out through the tunnel. `gw-exitwatch` moves to another Mullvad node when Lisbon fails and back when it returns. |
 
 ### Why two containers and not one
 
@@ -70,9 +70,10 @@ and every file under [`gateway/`](gateway/), then prints the steps that need a p
 to Tailscale, enabling the Mullvad add-on for `vpn-b`, approving `vpn-a` as exit node and setting
 the tailnet DNS. Useful options: `--admin-host IP` (repeatable) also admits an address to the
 firewall administration, `--doh-list static|hagezi` picks the DoH block list of `vpn-a` (`static` by
-default) and `--allow-unverified` permits an AdGuard Home download without a verifiable checksum.
+default), `--filters none|minimal|normal|heavy|extreme` and `--upstream NAME` pick the AdGuard Home
+block lists and upstream DNS (`normal` and `quad9` by default) and `--allow-unverified` permits an AdGuard Home download without a verifiable checksum.
 The installer ends with `install/gw-check.sh --pre-login`; after the logins, run
-`bash install/gw-check.sh` on the host for the full read-only check (17 passed, 0 failed on the
+`bash install/gw-check.sh` on the host for the full read-only check (18 passed, 0 failed on the
 reference host). Details in [`install/README.md`](install/README.md).
 
 ## Documentation
@@ -85,6 +86,7 @@ reference host). Details in [`install/README.md`](install/README.md).
 | [Testing methodology](docs/testing-methodology.md) | How the tests are built and how to run them |
 | [VPN providers](docs/vpn-providers.md) | The Mullvad add-on against other providers, several exits at once |
 | [Initial report](docs/reports/relatorio-inicial.pdf) | Our project proposal for the course (Portuguese) |
+| [Final report](docs/reports/relatorio-final.pdf) | Design, methodology and the results of every test (Portuguese) |
 
 ## What the tests show
 
@@ -100,7 +102,7 @@ Every claim above is measured. Scripts are in [`tests/`](tests/), raw outputs an
 | Boot (5): both containers rebooted under a client, after the shutdown fix | 0 leaked of 29 862 and of 46 890 frames; 4 of 104 and 2 of 107 page requests failed during the reboot. Rerun with the address sets (11 December): 0 leaked of 656 052 frames, 3 of 106 requests failed, sets restored from the cache at boot |
 | Service failures (21): AdGuard Home stopped 40 s, then `vpn-a` crashed | DNS failed about 40 s and the exit stayed Mullvad; no Internet about 27 s; home address never seen; 0 leaked of 196 581 frames. A browser on the client sent one clear query to the house resolver in an earlier run (see the threat model) |
 | Exit failover (17): Lisbon blocked | Madrid after 55 s, back to Lisbon when it returns; 0 leaked of 45 897 frames |
-| Filtering (7): turtlecute ad and tracker hosts | 126 of 126 blocked; 145 of 146 essential hosts resolve, the other is Quad9's DoH name, blocked on purpose |
+| Filtering (7): turtlecute ad and tracker hosts | 126 of 126 blocked, with the `normal` lists and again with `heavy` (12 December); 145 of 146 essential hosts resolve, the other is Quad9's DoH name, blocked on purpose |
 | Filtering (7): superadblocktest.com, 482 host probes | 410 blocked (score 81) before the project's own list, 425 blocked (score 85) after it. The 57 still reachable are left open on purpose |
 | Bypass mark (14): marked sockets inside both containers | Before the address sets, marked TCP 443 and 80 to 1.1.1.1 connected. Now nothing connects outside `ts_v4`; marked TCP 443 to a Tailscale control address and to a DERP relay still connects |
 | Retention (10): canary domains after reboot, on disk and raw volume | 0 traces |
@@ -155,15 +157,22 @@ docs/              architecture, threat model, decisions, methodology, providers
   `tailscaled` holds that port, so test 14 cannot exercise it. TCP 80 and 443 and UDP 3478 with
   the mark reach only the Tailscale control, log and DERP addresses in `ts_v4` (test 14,
   11 December). Setting the mark needs root inside the container.
+- Tests 1 to 21 ran with the `normal` block list profile. The reference gateway runs `heavy` since
+  12 December; with it we measured memory, lookup time, gw-check and test 7, not the other tests.
+  `extreme` was only checked for a valid configuration, and needs more than 1 GB of memory.
 - Clients need their own kill switch for the moments when they are not connected to the tailnet
   (Android: "Always-on VPN" and "Block connections without VPN").
 
 ## Team
 
 - Tiago Cabaça ([@Cabacadosinformaticos](https://github.com/Cabacadosinformaticos)): exit node,
-  routing, kill switch, failover, shaping and performance.
-- César Rodrigues ([@cesarelder](https://github.com/cesarelder)): containers, AdGuard Home and
-  filter lists, DNS enforcement, retention and isolation.
+  routing, kill switch, failover, shaping and performance, the leak and failure tests, CI and the
+  WireGuard variant.
+- César Rodrigues ([@cesarelder](https://github.com/cesarelder)): AdGuard Home and filter lists,
+  block list profiles, DNS enforcement and address sets, retention, the threat model, the installer
+  and gw-check.
+
+We ran the tests together, in joint sessions from the same laptop and the same Proxmox host.
 
 ## License
 

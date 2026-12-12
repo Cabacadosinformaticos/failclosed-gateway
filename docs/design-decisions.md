@@ -241,7 +241,7 @@ the four earlier ones plus 13 for Taboola, Magnite, Connatix, Quantcast, Lotame,
 collectors, `udc.yahoo.com`, `analytics.twitter.com`, `analytics.pinterest.com`,
 `app.appsflyer.com` and `app.adjust.com`. The AdGuard DNS filter allows five of these hosts with
 `@@` rules after breakage reports, so four rules carry `$important`. `user_rules` keeps only the
-five exceptions. The 57 hosts still reachable (consent banners, affiliate redirects, Google Tag
+exceptions (six since the block list profiles). The 57 hosts still reachable (consent banners, affiliate redirects, Google Tag
 Manager, Facebook and Instagram graph hosts, YouTube playback hosts and others) stay open because
 blocking them breaks sites or apps.
 
@@ -249,3 +249,26 @@ blocking them breaks sites or apps.
 85) after it. The list was written from that test's result, so the rise shows that it closes what
 the test found and is not an independent measure. AdGuard Home keeps a copy of a local list in
 `data/filters/5.txt`: after editing the file, delete the copy and restart AdGuard Home to load it.
+
+## 19. Block list profiles and upstream chosen at install
+
+**Context.** One set of lists does not fit every network. The lists tested here block little that
+people use, but threat feeds such as HaGeZi TIF full, phishing and malware URL lists, Windows
+telemetry and dynamic DNS names add protection at the cost of memory and an odd false positive.
+The upstream is a trust choice too: Quad9 filters malware, other resolvers filter ads or adult
+content, or nothing.
+
+**Decision.** `gw-dns-profile` on `vpn-b` writes one of five profiles (`none`, `minimal`, `normal`,
+`heavy`, `extreme`) and one of 20 upstreams into `AdGuardHome.yaml`. The installer asks for both,
+shows what each profile contains and its risks, and defaults to `normal` and `quad9`. Each list
+keeps a fixed id, so a cached copy always belongs to the same URL. The DoH list is in every profile
+because it keeps clients on the gateway's DNS. Every upstream is reached by address. OpenDNS is left
+out: its DoH needs the name `doh.opendns.com`, which the DoH list blocks.
+
+**Consequences.** 100 of 100 profile and upstream combinations pass AdGuard Home's config check.
+`heavy` uses about 470 MB and peaked at 703 MB in the container during a forced update, so the
+installer gives `vpn-b` 1536 MB for `heavy` and `extreme` as a margin; the reference gateway runs
+`heavy` in 1024 MB. Lookups take the same time with `normal` and `heavy` (79 and 81 ms mean, empty
+cache); the time is the trip through the exit. Inside the Mullvad tunnel every plain DNS query is
+answered by Mullvad's own resolver, whatever address it was sent to, so the Mullvad filtering
+options must use DoH. The choice can be changed later with `gw-dns-profile apply`.

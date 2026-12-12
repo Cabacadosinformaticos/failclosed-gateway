@@ -86,7 +86,7 @@ Two kinds of query reach AdGuard Home on `vpn-b`:
   sees the query from 10.99.0.1, so its rate limit is off.
 
 AdGuard Home applies five filters (HaGeZi Pro, AdGuard DNS filter, HaGeZi TIF medium, the HaGeZi
-DoH list and the project's own list `gw-extra.txt`, a local file of 17 rules) and five exceptions
+DoH list and the project's own list `gw-extra.txt`, a local file of 17 rules) and six exceptions
 in `user_rules`. Blocked names get 0.0.0.0. Query log and statistics are off, and
 AAAA answers are disabled. Upstream queries go to Quad9 by DoH to
 `https://9.9.9.9/dns-query` and `https://149.112.112.112/dns-query`, in parallel. They leave

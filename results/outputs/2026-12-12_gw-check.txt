@@ -1,0 +1,23 @@
+# 2026-12-12 18:52 UTC install/gw-check.sh on the Proxmox host, after the logins (full check), heavy profile
+[pass] CT 310 is running
+[pass] CT 311 is running
+[pass] CT 310: nftables.service is active
+[pass] CT 310: table inet gw drops input, forward and output
+[pass] CT 310: expected units enabled (gw-ts-update.timer gw-doh-update.timer gw-routing gw-shaping)
+[pass] CT 311: nftables.service is active
+[pass] CT 311: table inet gw drops input, forward and output
+[pass] CT 311: expected units enabled (gw-ts-update.timer AdGuardHome gw-exitwatch)
+[pass] CT 310: doh_v4 has 39 entries (at least the 39 static intervals)
+[pass] CT 310: ts_v4 has 93 entries
+[pass] CT 311: ts_v4 has 93 entries
+[pass] CT 310: tailscaled is Running
+[pass] CT 311: tailscaled is Running
+[pass] public exit address: vpn-b 149.88.20.208 differs from the host's own address
+[pass] vpn-b reports a Mullvad exit address
+[info] AdGuard Home block lists: heavy, upstream: quad9
+[pass] AdGuard Home blocks the DoH resolver dns.google
+[pass] AdGuard Home blocks doubleclick.net
+[pass] AdGuard Home resolves example.com
+SUMMARY: 18 passed, 0 warnings, 0 failed
+Client-side leak test: bash tests/test18-leak-sweep.sh
+exit=0
