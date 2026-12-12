@@ -85,8 +85,8 @@ reference host). Details in [`install/README.md`](install/README.md).
 | [Design decisions](docs/design-decisions.md) | Why each choice, and what it costs |
 | [Testing methodology](docs/testing-methodology.md) | How the tests are built and how to run them |
 | [VPN providers](docs/vpn-providers.md) | The Mullvad add-on against other providers, several exits at once |
+| [Screenshots](docs/screenshots/README.md) | The Proxmox web interface and terminal output of the reference gateway |
 | [Initial report](docs/reports/relatorio-inicial.pdf) | Our project proposal for the course (Portuguese) |
-| [Final report](docs/reports/relatorio-final.pdf) | Design, methodology and the results of every test (Portuguese) |
 
 ## What the tests show
 
@@ -110,6 +110,16 @@ Every claim above is measured. Scripts are in [`tests/`](tests/), raw outputs an
 | Load (15): three 20 s downloads from the laptop | median 1 075 Mbit/s (866 to 1 355); each container used about one core at full speed (average 68 to 99 %, peak 114 %) |
 | Two clients at once (11) | 1 074 + 402 Mbit/s, phone at its Wi-Fi ceiling |
 | CI (every push) | Both real firewalls loaded in network namespaces: 9 kill-switch cases, each with a listener so it can fail, cases for the DoH and Tailscale address sets and `gw-sets`, and a negative control that removes the rules and requires the blocked cases to get through (34 PASS lines) |
+
+## Screenshots
+
+The installer's block list profile screen and `vpn-b` in the Proxmox web interface, with the Notes
+the installer writes for each container. More, from the Proxmox host and both containers, in
+[`docs/screenshots/`](docs/screenshots/README.md).
+
+![Installer screen with the five block list profiles](docs/screenshots/term-menu-profiles-text.png)
+
+![vpn-b in the Proxmox web interface, with its Notes](docs/screenshots/pve-ct311-summary.png)
 
 ## The QUIC finding
 
