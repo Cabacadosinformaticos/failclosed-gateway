@@ -23,6 +23,10 @@ BRIDGE_BACKUP=""
 BRIDGE_ADDED=false
 VPN_PROVIDER=""
 DOH_LIST=""
+FILTER_PROFILE=""
+UPSTREAM=""
+FILTER_SET=false
+CT_B_MEMORY=1024
 WG_CONFIG=""
 CHECK_WG_CONFIG=""
 CHECK_ONLY=false
@@ -171,6 +175,14 @@ Usage: bash install/install.sh [options]
   --doh-list MODE      DoH block list on vpn-a: static (default, curated list) or
                        hagezi (curated list plus HaGeZi's list, refreshed daily);
                        asked on a terminal when not given
+  --filters PROFILE    AdGuard Home block lists on vpn-b: none, minimal, normal
+                       (default), heavy or extreme; asked on a terminal when not
+                       given. vpn-b gets 1536 MB for heavy and extreme
+  --upstream NAME      upstream DNS servers for AdGuard Home: quad9 (default),
+                       mullvad-tunnel, cloudflare, adguard, controld, cleanbrowsing
+                       and others; asked on a terminal when not given. The full list
+                       with what each one filters:
+                       python3 gateway/ct-311-vpn-b/usr/local/sbin/gw-dns-profile list
   --wg-config PATH     WireGuard configuration file on this host (required for the
                        wireguard providers together with --yes)
   --check-wg-config PATH  validate PATH, print the normalised configuration with the
@@ -205,6 +217,8 @@ while [ $# -gt 0 ]; do
         --admin-host) need_value "$1" $#; ADMIN_HOSTS_EXTRA+=("$2"); shift 2 ;;
         --provider) need_value "$1" $#; VPN_PROVIDER=$2; shift 2 ;;
         --doh-list) need_value "$1" $#; DOH_LIST=$2; shift 2 ;;
+        --filters) need_value "$1" $#; FILTER_PROFILE=$2; FILTER_SET=true; shift 2 ;;
+        --upstream) need_value "$1" $#; UPSTREAM=$2; FILTER_SET=true; shift 2 ;;
         --wg-config) need_value "$1" $#; WG_CONFIG=$2; shift 2 ;;
         --check-wg-config) need_value "$1" $#; CHECK_WG_CONFIG=$2; shift 2 ;;
         --allow-unverified) ALLOW_UNVERIFIED=true; shift ;;
@@ -522,6 +536,93 @@ select_doh_list() {
     fi
 }
 
+# The profiles and upstreams are defined once, in gw-dns-profile, which vpn-b also runs.
+DNS_TOOL="$REPO_DIR/gateway/ct-311-vpn-b/usr/local/sbin/gw-dns-profile"
+
+select_filter_profile() {
+    local rows key mem what risk items=() n=0 choice="" keys=()
+    command -v python3 >/dev/null 2>&1 || die "python3 is needed to read the filter profiles"
+    rows=$(python3 "$DNS_TOOL" menu-profiles) || die "cannot read $DNS_TOOL"
+    while IFS=$'\t' read -r key mem what risk; do
+        keys+=("$key")
+    done <<< "$rows"
+    if [ -n "$FILTER_PROFILE" ]; then
+        printf '%s\n' "${keys[@]}" | grep -qx -- "$FILTER_PROFILE" ||
+            die "--filters must be one of: ${keys[*]}"
+    elif $ASSUME_YES || [ ! -t 0 ]; then
+        FILTER_PROFILE=normal
+    elif command -v whiptail >/dev/null 2>&1; then
+        whiptail --title "AdGuard Home block list profiles" --scrolltext --msgbox \
+            "$(printf 'Arrow keys scroll this text; Tab then Enter continues.\n\n'
+            while IFS=$'\t' read -r key mem what risk; do
+                printf '%s\n  %s\n  Risk: %s\n  Memory for vpn-b: %s MB\n\n' "$key" "$what" "$risk" "$mem"
+            done <<< "$rows")" 30 90 || die "aborted by the user"
+        while IFS=$'\t' read -r key mem what risk; do
+            if [ "$key" = normal ]; then
+                items+=("$key" "${what%%.*} (default)")
+            else
+                items+=("$key" "${what%%.*}")
+            fi
+        done <<< "$rows"
+        choice=$(whiptail --title "AdGuard Home block lists" --default-item normal --menu \
+            "Choose what vpn-b blocks. The previous screen lists what each profile contains and its risks." \
+            0 0 0 "${items[@]}" 3>&1 1>&2 2>&3) || die "aborted by the user"
+        FILTER_PROFILE=$choice
+    else
+        msg "Choose the AdGuard Home block lists for vpn-b:"
+        while IFS=$'\t' read -r key mem what risk; do
+            n=$((n + 1))
+            msg "  $n) $key$([ "$key" = normal ] && printf ' (default)'): $what"
+            msg "     Risk: $risk"
+        done <<< "$rows"
+        printf 'Profile [3]: '
+        read -r choice || die "no profile selected"
+        case $choice in
+            '') FILTER_PROFILE=normal ;;
+            *[!0-9]*) die "unknown menu choice: $choice" ;;
+            *) [ "$choice" -ge 1 ] && [ "$choice" -le ${#keys[@]} ] || die "unknown menu choice: $choice"
+               FILTER_PROFILE=${keys[$((choice - 1))]} ;;
+        esac
+    fi
+    CT_B_MEMORY=$(awk -F'\t' -v k="$FILTER_PROFILE" '$1 == k {print $2}' <<< "$rows")
+}
+
+select_upstream() {
+    local rows key label items=() keys=() n=0 choice=""
+    rows=$(python3 "$DNS_TOOL" menu-upstreams) || die "cannot read $DNS_TOOL"
+    # Only offer upstreams that work with the chosen exit provider.
+    rows=$(awk -F'\t' -v p="$VPN_PROVIDER" '$3 == "" || index("," $3 ",", "," p ",") {print}' <<< "$rows")
+    while IFS=$'\t' read -r key label _; do
+        keys+=("$key")
+        items+=("$key" "$label")
+    done <<< "$rows"
+    if [ -n "$UPSTREAM" ]; then
+        printf '%s\n' "${keys[@]}" | grep -qx -- "$UPSTREAM" ||
+            die "--upstream must be one of: ${keys[*]} (with provider $VPN_PROVIDER)"
+    elif $ASSUME_YES || [ ! -t 0 ]; then
+        UPSTREAM=quad9
+    elif command -v whiptail >/dev/null 2>&1; then
+        choice=$(whiptail --title "Upstream DNS for AdGuard Home" --default-item quad9 --menu \
+            "AdGuard Home on vpn-b forwards the lookups it does not block to these servers, through the VPN exit. Their own filtering adds to the block lists. 'python3 gateway/ct-311-vpn-b/usr/local/sbin/gw-dns-profile list' explains each one." \
+            0 0 0 "${items[@]}" 3>&1 1>&2 2>&3) || die "aborted by the user"
+        UPSTREAM=$choice
+    else
+        msg "Choose the upstream DNS servers for AdGuard Home:"
+        while IFS=$'\t' read -r key label _; do
+            n=$((n + 1))
+            msg "  $n) $key: $label"
+        done <<< "$rows"
+        printf 'Upstream [1]: '
+        read -r choice || die "no upstream selected"
+        case $choice in
+            '') UPSTREAM=quad9 ;;
+            *[!0-9]*) die "unknown menu choice: $choice" ;;
+            *) [ "$choice" -ge 1 ] && [ "$choice" -le ${#keys[@]} ] || die "unknown menu choice: $choice"
+               UPSTREAM=${keys[$((choice - 1))]} ;;
+        esac
+    fi
+}
+
 if [ -n "$CHECK_WG_CONFIG" ]; then
     CHECK_ONLY=true
     wg_config_validate "$CHECK_WG_CONFIG"
@@ -531,6 +632,8 @@ fi
 
 select_provider
 select_doh_list
+select_filter_profile
+select_upstream
 # ---------------------------------------------------------------- preflight
 id_exists() { # id: already used by an LXC, a VM, or any guest in the cluster vmlist
     local id=$1
@@ -686,6 +789,7 @@ msg "  Debian 13 standard amd64 template from $TPL_STORAGE (downloaded if missin
 msg "  unprivileged, nesting=1, /dev/net/tun, nameservers 10.99.0.2 and 127.0.0.1"
 msg "  vpn-a services nftables, udp-gro-forwarding, gw-routing, gw-shaping"
 msg "  vpn-a DoH block list: $DOH_LIST"
+msg "  vpn-b AdGuard Home block lists: $FILTER_PROFILE, upstream DNS: $UPSTREAM, memory ${CT_B_MEMORY} MB"
 if provider_is_wireguard; then
     msg "  vpn-b exit $(provider_label), endpoint $WG_ENDPOINT:$WG_PORT"
     msg "  vpn-b services nftables, udp-gro-forwarding, AdGuardHome, wg-quick@wg0 (no gw-exitwatch)"
@@ -867,8 +971,8 @@ if [ -z "$TEMPLATE" ]; then
     TEMPLATE="$TPL_STORAGE:vztmpl/$TEMPLATE_NAME"
 fi
 # ---------------------------------------------------------------- containers
-create_ct() { # id, hostname, startup order, nameserver, lan ip, transit ip
-    local id=$1 host=$2 order=$3 ns=$4 lan=$5 transit=$6
+create_ct() { # id, hostname, startup order, nameserver, lan ip, transit ip, memory MB
+    local id=$1 host=$2 order=$3 ns=$4 lan=$5 transit=$6 mem=${7:-1024}
     msg "Creating CT $id ($host)"
     run pct create "$id" "$TEMPLATE" \
         --hostname "$host" \
@@ -878,7 +982,7 @@ create_ct() { # id, hostname, startup order, nameserver, lan ip, transit ip
         --features "nesting=1" \
         --dev0 /dev/net/tun \
         --cores 2 \
-        --memory 1024 \
+        --memory "$mem" \
         --swap 0 \
         --rootfs "$STORAGE:8" \
         --onboot 1 \
@@ -894,7 +998,7 @@ create_ct() { # id, hostname, startup order, nameserver, lan ip, transit ip
 
 CURRENT_STEP="container creation"
 create_ct "$CT_A" vpn-a 3 10.99.0.2 "$IP_A" 10.99.0.1
-create_ct "$CT_B" vpn-b 2 127.0.0.1 "$IP_B" 10.99.0.2
+create_ct "$CT_B" vpn-b 2 127.0.0.1 "$IP_B" 10.99.0.2 "$CT_B_MEMORY"
 
 # The reference nameservers (AdGuard Home and B) are not usable until the manual Tailscale
 # steps. Use LAN resolvers only while packages are downloaded, then restore the reference.
@@ -1093,7 +1197,9 @@ chmod 600 /opt/AdGuardHome/AdGuardHome.yaml
 rm -f /root/AdGuardHome.yaml.example
 EOF
 
+AGH_NEW=false
 if $DRY_RUN; then
+    AGH_NEW=true
     printf '  [dry-run] pct push %s %s /root/AdGuardHome.yaml.example --perms 600\n' \
         "$CT_B" "$A_AGH_EXAMPLE"
     ct_sh "$CT_B" "$AGH_INIT"
@@ -1103,6 +1209,15 @@ else
     pct push "$CT_B" "$REPO_DIR/$A_AGH_EXAMPLE" /root/AdGuardHome.yaml.example --perms 600
     ct_sh "$CT_B" "$AGH_INIT"
     ok "AdGuardHome.yaml created; password in /root/adguard-admin.txt (mode 600)"
+    AGH_NEW=true
+fi
+# Write the chosen block lists and upstream into the new config (AdGuard Home is not running
+# yet). On a re-run the existing choice is kept unless --filters or --upstream was given; then
+# gw-dns-profile stops and starts AdGuard Home around the change.
+if $AGH_NEW; then
+    ct_sh "$CT_B" "/usr/local/sbin/gw-dns-profile apply --filters '$FILTER_PROFILE' --upstream '$UPSTREAM' --provider '$VPN_PROVIDER' --no-restart"
+elif $FILTER_SET; then
+    ct_sh "$CT_B" "/usr/local/sbin/gw-dns-profile apply --filters '$FILTER_PROFILE' --upstream '$UPSTREAM' --provider '$VPN_PROVIDER'"
 fi
 
 ct_sh "$CT_B" "/opt/AdGuardHome/AdGuardHome -s install"
@@ -1150,6 +1265,62 @@ warn "gw-shaping needs tailscale0; if it did not start, run systemctl start gw-s
 CURRENT_STEP="resolver restore"
 ct_sh "$CT_A" "printf 'nameserver 10.99.0.2\n' > /etc/resolv.conf"
 ct_sh "$CT_B" "printf 'nameserver 127.0.0.1\n' > /etc/resolv.conf"
+
+# ---------------------------------------------------------------- Proxmox notes
+provider_exit_name() {
+    case $VPN_PROVIDER in
+        tailscale-mullvad) printf '%s' "Mullvad (Tailscale add-on)" ;;
+        mullvad) printf '%s' "Mullvad (WireGuard)" ;;
+        proton) printf '%s' "Proton VPN (WireGuard)" ;;
+        wireguard) printf '%s' "WireGuard provider" ;;
+        *) printf '%s' "$VPN_PROVIDER" ;;
+    esac
+}
+
+# Fill install/notes/<name>.md with the values chosen above. Lines that start with [ts] or [wg]
+# are kept only for that kind of exit provider, with the prefix removed.
+render_note() { # template name (vpn-a or vpn-b); Markdown on stdout
+    local tpl="$REPO_DIR/install/notes/$1.md" line keep other watch_unit exit_name
+    [ -r "$tpl" ] || die "missing note template: $tpl"
+    if provider_is_wireguard; then
+        keep='[wg] '
+        other='[ts] '
+        watch_unit='wg-quick@wg0'
+    else
+        keep='[ts] '
+        other='[wg] '
+        watch_unit='gw-exitwatch'
+    fi
+    exit_name=$(provider_exit_name)
+    while IFS= read -r line || [ -n "$line" ]; do
+        case $line in
+            "$other"*) continue ;;
+            "$keep"*) line=${line#"$keep"} ;;
+        esac
+        line=${line//@CT_A@/"$CT_A"}
+        line=${line//@CT_B@/"$CT_B"}
+        line=${line//@IP_A@/"$IP_A"}
+        line=${line//@IP_B@/"$IP_B"}
+        line=${line//@GATEWAY@/"$GATEWAY"}
+        line=${line//@TRANSIT_BRIDGE@/"$TRANSIT_BRIDGE"}
+        line=${line//@EXIT_NAME@/"$exit_name"}
+        line=${line//@DOH_LIST@/"$DOH_LIST"}
+        line=${line//@FILTER_PROFILE@/"$FILTER_PROFILE"}
+        line=${line//@UPSTREAM@/"$UPSTREAM"}
+        line=${line//@MEMORY@/"$CT_B_MEMORY"}
+        line=${line//@ADMIN_HOSTS@/"$ADMIN_HOSTS_NFT"}
+        line=${line//@WATCH_UNIT@/"$watch_unit"}
+        printf '%s\n' "$line"
+    done < "$tpl"
+}
+
+# The Proxmox web UI shows a container's description as Markdown in its Notes panel.
+CURRENT_STEP="container notes"
+msg "Writing the Proxmox notes of CT $CT_A and CT $CT_B"
+note_a=$(render_note vpn-a)
+note_b=$(render_note vpn-b)
+run pct set "$CT_A" --description "$note_a"
+run pct set "$CT_B" --description "$note_b"
 
 # ---------------------------------------------------------------- manual steps
 CURRENT_STEP="final output"

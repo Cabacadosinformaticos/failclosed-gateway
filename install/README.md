@@ -81,6 +81,8 @@ install fails it is kept and printed so the logs and files can be inspected.
 | `--admin-host IP` | host LAN address | also allow administration from `IP`; repeatable |
 | `--provider KEY` | `tailscale-mullvad` | vpn-b exit: `tailscale-mullvad`, `mullvad`, `proton` or `wireguard` |
 | `--doh-list MODE` | `static` | vpn-a DoH block list: `static` (curated) or `hagezi` (curated plus the daily download) |
+| `--filters PROFILE` | `normal` | AdGuard Home block lists on vpn-b: `none`, `minimal`, `normal`, `heavy` or `extreme` |
+| `--upstream NAME` | `quad9` | upstream DNS servers for AdGuard Home; the full list is below |
 | `--wg-config PATH` | none | WireGuard configuration file on the host; required for the WireGuard providers with `--yes` |
 | `--check-wg-config PATH` | none | validate `PATH` and print the normalised configuration with the PrivateKey hidden, then exit |
 | `--allow-unverified` | off | install AdGuard Home even when no release checksum can be verified |
@@ -155,6 +157,62 @@ present. `gw-ts-update.timer` runs hourly on both containers and refreshes the T
 login and log addresses plus the DERP relays reported by `tailscale debug derp-map`. Both helpers
 write one journal line per set with the static and dynamic entry counts and the result.
 
+## Block lists and upstream DNS
+
+Without `--filters` and `--upstream`, the script asks on a terminal after the DoH question: a
+scrollable screen lists every profile with what it contains and its risks (arrow keys scroll,
+Tab then Enter continues), then two menus. With `--yes`, or when stdin is not a terminal, it uses
+`normal` and `quad9`. Both menus are built from `gw-dns-profile`, the helper that vpn-b also runs,
+so the installer and the gateway never disagree on what a name means.
+
+| Profile | Lists | Risk | vpn-b memory |
+|---|---|---|---|
+| `none` | HaGeZi DoH only | nothing breaks; no ad, tracker or threat blocking | 1024 MB |
+| `minimal` | HaGeZi Light, Threat Intelligence mini, DoH only | very low breakage, fewer trackers and threats blocked | 1024 MB |
+| `normal` (default) | HaGeZi Pro, AdGuard DNS filter, Threat Intelligence medium, DoH only, the gateway's own list | low: an odd tracking link or app analytics screen | 1024 MB |
+| `heavy` | normal with Threat Intelligence full, plus AdGuard phishing list, Phishing Army, URLhaus, HaGeZi native Windows and Office, HaGeZi DynDNS | Windows activity history and some Office diagnostics stop; DuckDNS, No-IP and similar names stop resolving; a rare legitimate site listed after a compromise | 1536 MB |
+| `extreme` | heavy with HaGeZi Pro++ instead of Pro, plus Badware Hoster and Most Abused TLDs | high: Google Tag Manager, some shopping and affiliate links, free hosting sites such as blogspot.com and whole top-level domains (`.biz`, `.club`, `.shop`, `.top` and about 440 more) | 1536 MB |
+
+The DoH list is in every profile, `none` included: it stops clients from bypassing the gateway's
+DNS with a browser or app resolver, so it belongs to the gateway rather than to ad blocking.
+Measured on the reference gateway (2026-12-12, `results/outputs/2026-12-12_dns-profiles-memory-timing.txt`): `normal` used about 210 MB and peaked at 450 MB
+during the daily list update; `heavy` used about 470 MB and peaked at 700 MB. `extreme` was not
+measured; its lists are a little larger than `heavy`. The installer gives vpn-b 1536 MB for
+`heavy` and `extreme`. A lookup takes the same time with every profile (81 ms against 79 ms in an
+A/B test of 248 names); the time is the trip to the upstream through the VPN exit.
+
+| Upstream | Servers | Filters at the upstream |
+|---|---|---|
+| `quad9` (default) | `9.9.9.9`, `149.112.112.112` over DoH | malware and phishing |
+| `mullvad-tunnel` | `10.64.0.1`, plain DNS inside the WireGuard tunnel | none; only with the `tailscale-mullvad` and `mullvad` providers |
+| `mullvad`, `mullvad-adblock`, `mullvad-base`, `mullvad-extended`, `mullvad-all` | `194.242.2.2`, `.3`, `.4`, `.5`, `.9` over DoH | none; ads and trackers; plus malware; plus social media; plus adult and gambling |
+| `cloudflare`, `cloudflare-security`, `cloudflare-family` | `1.1.1.1`/`1.0.0.1`, `.2`, `.3` over DoH | none; malware; malware and adult |
+| `adguard`, `adguard-family` | `94.140.14.14`/`94.140.15.15`, `94.140.14.15`/`94.140.15.16` over DoH | ads and trackers; plus adult |
+| `controld`, `controld-malware`, `controld-ads`, `controld-family` | `76.76.2.0`, `.1`, `.2`, `.4` over DoH | none; malware; ads, trackers and malware; adult |
+| `cleanbrowsing-security`, `cleanbrowsing-adult`, `cleanbrowsing-family` | `185.228.168.9`, `.10`, `.168` (and `185.228.169.x`) over DoH | malware and phishing; plus adult; plus mixed content |
+| `google` | `8.8.8.8`, `8.8.4.4` over DoH | none |
+
+Every upstream is reached by address, so AdGuard Home needs no bootstrap lookup. OpenDNS is not
+offered: its DoH needs the name `doh.opendns.com`, which the DoH list blocks. Mullvad answers
+every plain DNS query inside its tunnel with its own unfiltered resolver, whatever address it
+was sent to, so the filtered Mullvad options use DoH. Measured through Mullvad Lisbon on
+2026-12-12 (`results/outputs/2026-12-12_dns-upstreams.txt`): `mullvad-tunnel` about 52 ms per lookup, Cloudflare 58 to 60 ms,
+Control D 74 to 79 ms, CleanBrowsing 79 ms, Quad9, AdGuard, Google and Mullvad DoH 91 to 97 ms.
+
+Change either choice later inside vpn-b, without reinstalling:
+
+```bash
+pct exec 311 -- /usr/local/sbin/gw-dns-profile list    # profiles and upstreams with notes
+pct exec 311 -- /usr/local/sbin/gw-dns-profile show    # current choice, lists and servers
+pct exec 311 -- /usr/local/sbin/gw-dns-profile apply --filters heavy --upstream cloudflare-security
+pct set 311 --memory 1536                              # on the host, for heavy and extreme
+```
+
+`apply` rewrites the `filters` list and `dns.upstream_dns` in `AdGuardHome.yaml`, records the
+choice in `/etc/gw/dns.conf`, removes cached copies of lists the profile does not use, and
+restarts AdGuard Home, which downloads the new lists in the background. `gw-check.sh` prints the
+recorded profile and checks that the DoH list blocks `dns.google`.
+
 ## What the script does
 
 1. Refuses to run unless it is root on a Proxmox host, both container ids are free among LXC
@@ -174,7 +232,7 @@ write one journal line per set with the static and dynamic entry counts and the 
 5. Finds or downloads `debian-13-standard_*_amd64.tar.zst` on a template storage. An existing
    template is reused.
 6. Creates both containers as unprivileged Debian 13 with `nesting=1`, `/dev/net/tun`,
-   2 cores, 1024 MiB RAM, 0 swap, an 8 GiB rootfs, `onboot=1`, startup order 3 (vpn-a) and
+   2 cores, 1024 MiB RAM (1536 MiB for vpn-b with `heavy` or `extreme`), 0 swap, an 8 GiB rootfs, `onboot=1`, startup order 3 (vpn-a) and
    2 (vpn-b), host timezone, and the reference network layout and tags.
 7. Installs `nftables`, `curl`, `ca-certificates`, `ethtool`, `unattended-upgrades` (security
    updates only) and Tailscale from the official Debian trixie repository in both containers.
@@ -200,13 +258,20 @@ write one journal line per set with the static and dynamic entry counts and the 
     add-on exit nodes. `gw-shaping` needs `tailscale0`, so a failed start is a warning to retry
     after the Tailscale login. It also enables and starts `gw-ts-update.timer` on both
     containers and `gw-doh-update.timer` on vpn-a.
-11. Restores the reference nameservers and prints the manual steps for the selected provider.
+11. Restores the reference nameservers, writes the Proxmox Notes of both containers and prints
+    the manual steps for the selected provider.
 12. Runs `install/gw-check.sh --pre-login` and prints its summary. A failure there is a warning
     (the full check needs the logins), not a rollback.
 
 During package installation the containers use the LAN gateway and `1.1.1.1` as temporary
 resolvers, because AdGuard Home and the tunnel are not usable yet. The reference nameservers
 are restored before the script ends.
+
+The installer also writes a Notes page for each container with `pct set --description`. Open
+the container in the Proxmox web UI and choose Notes: it shows the role, addresses, services
+and timers, useful commands, important files and the steps after install, filled in with the
+values you chose (provider, block list profile, upstream, DoH list, memory). The templates are
+`install/notes/vpn-a.md` and `install/notes/vpn-b.md`. The Notes are overwritten on each run.
 
 `gw-exitwatch` is enabled but not started. It moves vpn-b between Mullvad exit nodes and is
 only useful after Tailscale is logged in and a Mullvad exit node exists. Starting it earlier

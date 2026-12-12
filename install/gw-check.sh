@@ -38,6 +38,7 @@ EOF
 
 pass() { printf '[pass] %s\n' "$*"; PASS=$((PASS + 1)); }
 warn() { printf '[warn] %s\n' "$*"; WARN=$((WARN + 1)); }
+info() { printf '[info] %s\n' "$*"; }
 fail() { printf '[fail] %s\n' "$*"; FAIL=$((FAIL + 1)); }
 
 summary() {
@@ -290,23 +291,49 @@ resolve_ipv4() { # container, name
     fi
 }
 
+blocked_name() { # vmid, name: true when every answer is a null address
+    local out ip
+    out=$(resolve_ipv4 "$1" "$2")
+    [ -n "$out" ] || return 0
+    while IFS= read -r ip; do
+        [ -n "$ip" ] || continue
+        case $ip in
+            0.0.0.0|::) ;;
+            *) return 1 ;;
+        esac
+    done <<< "$out"
+}
+
 check_adguard() {
-    local out ip blocked
-    out=$(resolve_ipv4 "$CT_B" doubleclick.net)
-    blocked=true
-    if [ -n "$out" ]; then
-        while IFS= read -r ip; do
-            [ -n "$ip" ] || continue
-            case $ip in
-                0.0.0.0|::) ;;
-                *) blocked=false ;;
-            esac
-        done <<< "$out"
-    fi
-    if [ "$blocked" = true ]; then
-        pass "AdGuard Home blocks doubleclick.net"
+    local out ip blocked profile upstream
+    profile=$(ct_exec "$CT_B" sed -n 's/^FILTER_PROFILE=//p' /etc/gw/dns.conf 2>/dev/null || true)
+    upstream=$(ct_exec "$CT_B" sed -n 's/^UPSTREAM=//p' /etc/gw/dns.conf 2>/dev/null || true)
+    info "AdGuard Home block lists: ${profile:-not recorded}, upstream: ${upstream:-not recorded}"
+    # Every profile keeps the DoH list, which stops clients from bypassing the gateway's DNS.
+    if blocked_name "$CT_B" dns.google; then
+        pass "AdGuard Home blocks the DoH resolver dns.google"
     else
-        fail "AdGuard Home did not block doubleclick.net"
+        fail "AdGuard Home did not block dns.google (DoH list missing?)"
+    fi
+    if [ "$profile" = none ]; then
+        info "profile none: ads and trackers are not blocked on purpose, doubleclick.net not checked"
+    else
+        out=$(resolve_ipv4 "$CT_B" doubleclick.net)
+        blocked=true
+        if [ -n "$out" ]; then
+            while IFS= read -r ip; do
+                [ -n "$ip" ] || continue
+                case $ip in
+                    0.0.0.0|::) ;;
+                    *) blocked=false ;;
+                esac
+            done <<< "$out"
+        fi
+        if [ "$blocked" = true ]; then
+            pass "AdGuard Home blocks doubleclick.net"
+        else
+            fail "AdGuard Home did not block doubleclick.net"
+        fi
     fi
 
     out=$(resolve_ipv4 "$CT_B" example.com)
