@@ -1,6 +1,14 @@
 # Fail-closed Gateway
 
 [![CI](https://github.com/Cabacadosinformaticos/failclosed-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/Cabacadosinformaticos/failclosed-gateway/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Cabacadosinformaticos/failclosed-gateway)](https://github.com/Cabacadosinformaticos/failclosed-gateway/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/Cabacadosinformaticos/failclosed-gateway)](LICENSE)
+[![Proxmox VE 9](https://img.shields.io/badge/Proxmox%20VE-9-E57000?logo=proxmox&logoColor=white)](install/README.md)
+[![Debian 13](https://img.shields.io/badge/Debian-13-A81D33?logo=debian&logoColor=white)](docs/architecture.md)
+![Tailscale](https://img.shields.io/badge/Tailscale-exit%20node-242424?logo=tailscale&logoColor=white)
+![Mullvad](https://img.shields.io/badge/Mullvad-WireGuard-294D73?logo=mullvad&logoColor=white)
+![AdGuard Home](https://img.shields.io/badge/AdGuard%20Home-DNS%20filter-68BC71?logo=adguard&logoColor=white)
+![nftables](https://img.shields.io/badge/nftables-kill%20switch-555555)
 
 A shared exit node for a Tailscale network. Every device that picks it as its exit node leaves
 the Internet through a Mullvad server, with DNS filtered by AdGuard Home, a kill switch that
