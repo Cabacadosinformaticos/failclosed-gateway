@@ -87,6 +87,7 @@ reference host). Details in [`install/README.md`](install/README.md).
 | [VPN providers](docs/vpn-providers.md) | The Mullvad add-on against other providers, several exits at once |
 | [Screenshots](docs/screenshots/README.md) | The Proxmox web interface and terminal output of the reference gateway |
 | [Initial report](docs/reports/relatorio-inicial.pdf) | Our project proposal for the course (Portuguese) |
+| [Final report](docs/reports/relatorio-final.pdf) | Design, methodology and the results of every test (Portuguese) |
 
 ## What the tests show
 
